@@ -3,16 +3,16 @@ import { distancia, dentro, alBorde } from './geo.js';
 const SMA = 'https://ideserver.sma.gob.cl/arcgis/rest/services/IDE/', MMA = 'https://arcgis.mma.gob.cl/server/rest/services/MMA/LIMITES_URBANOS/MapServer/', CIREN = 'https://esri.ciren.cl/server/rest/services/IDEMINAGRI/';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
-async function pedir(u, op = {}, ms = 30000) {
+export async function pedir(u, op = {}, ms = 30000) {
   const r = await fetch(u, { ...op, signal: AbortSignal.timeout(ms) });
   if (!r.ok) throw new Error(r.status);
   const d = await r.json(); if (d.error) throw new Error(d.error.message); return d;
 }
-async function osm(q) {
+export async function osm(q) {
   for (const u of OVERPASS) try { const d = await pedir(u, { method: 'POST', body: new URLSearchParams({ data: '[out:json][timeout:25];' + q }) }); if (!d.remark) return d.elements; } catch { /* se prueba el siguiente servidor */ }
   throw new Error('OpenStreetMap no respondió');
 }
-const consulta = (url, [la, ln], m, extra = {}) => pedir(`${url}/query?${new URLSearchParams({ f: 'json', geometry: `${ln},${la}`, geometryType: 'esriGeometryPoint', inSR: 4326, outSR: 4326, outFields: '*', returnGeometry: false, ...(m ? { distance: m, units: 'esriSRUnit_Meter' } : {}), ...extra })}`);
+export const consulta = (url, [la, ln], m, extra = {}) => pedir(`${url}/query?${new URLSearchParams({ f: 'json', geometry: `${ln},${la}`, geometryType: 'esriGeometryPoint', inSR: 4326, outSR: 4326, outFields: '*', returnGeometry: false, ...(m ? { distance: m, units: 'esriSRUnit_Meter' } : {}), ...extra })}`);
 const contar = async (u, c, m) => (await consulta(u, c, m, { returnCountOnly: true })).count;
 
 // Edificios con su contorno, hasta 250 m fuera del sitio, para saber qué tapa la vista.

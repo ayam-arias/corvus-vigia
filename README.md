@@ -22,6 +22,7 @@ El sitio, las cámaras y la ronda de ejemplo son ficticios. Este repositorio es 
 | Capas de la IDE de Chile | 3.648 capas de 397 servicios que respondieron el 1 de enero de 2027, de 485 revisados. |
 | Informe con IA | Conectado a la API de Claude. Probado solo con una respuesta simulada: falta probarlo con una clave real. |
 | Ronda: EPP, dron, bitácora, novedades, punto exacto y ubicación | Funciona. Probada con recorrido simulado en un mismo computador; falta probarla en terreno con GPS. |
+| Qué hay cerca | Al abrir un sitio o marcar un lugar consulta por API y dibuja salud, policía, bomberos, servicios públicos, educación, transporte, energía, industria y amenazas. Casi todo cubre solo Chile y hay registros de 2014 a 2024. |
 | Cámaras públicas del mundo | Ocho cámaras oficiales de Londres, Hong Kong, Finlandia y Hawái. Son fotos o clips recientes, no video continuo. |
 | Video en vivo | Funciona con una fuente simulada y una señal HLS de prueba. Falta probarlo con un dron y una cámara reales. |
 

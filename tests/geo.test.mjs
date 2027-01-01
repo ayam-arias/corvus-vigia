@@ -4,6 +4,7 @@ import * as g from '../js/geo.js';
 import { suavizar, analizarRadar } from '../js/satelite.js';
 import { proximas, kp } from '../js/contexto.js';
 import { hallazgos } from '../js/hallazgos.js';
+import { aForma, lectura } from '../js/cerca.js';
 import { limpiarRonda, demo } from '../js/datos.js';
 import { limpiarAviso, problemaAprobar, semana, origenes } from '../js/avisos.js';
 
@@ -78,4 +79,16 @@ test('próximas tomas: una por satélite y órbita, siempre en el futuro', () =>
 test('Kp usa el tramo en curso y el máximo de 24 horas', () => {
   const t = Date.parse('2027-01-01T04:00:00Z'), f = (h, k) => ({ time_tag: `2027-01-01T${h}:00:00`, kp: k });
   assert.deepEqual(kp([f('00', 9), f('03', 2), f('06', 5), { time_tag: '2027-01-02T06:00:00', kp: 8 }], t), { ahora: 2, max: 5 }); assert.equal(kp([], t), null);
+});
+
+test('lo cercano: distancia a líneas y áreas, y lectura sin afirmar de más', () => {
+  cerca(aForma([[[-10, 5], [10, 5]]], false), 5, .01);
+  assert.equal(aForma([cuad(-5, -5, 10)], true), 0);
+  cerca(aForma([[...cuad(3, -5, 10), [3, -5]]], true), 3, .01);
+  const base = { radio: 3000, fallas: [{ grupo: 'bomberos' }], items: [{ grupo: 'salud', clase: 'Hospital', nombre: 'A', m: 1200, p: [0, 0] }, { grupo: 'amenazas', clase: 'Área a evacuar por tsunami', nombre: 'B', m: 0, p: [0, 0] }] };
+  const t = lectura(base).map(x => x.texto);
+  assert.equal(t[0], 'Hospital o clínica: A, a 1,2 km.');
+  assert.match(t[1], /Policía: no aparece/);
+  assert.ok(!t.some(x => x.startsWith('Bomberos'))); // la fuente falló: no se afirma nada
+  assert.ok(t.some(x => x.includes('tsunami')));
 });

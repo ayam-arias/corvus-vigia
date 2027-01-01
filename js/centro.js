@@ -1,6 +1,7 @@
 import * as G from './geo.js';
 import * as S2 from './satelite.js';
 import { edificios, entorno, condiciones, informeIA } from './contexto.js';
+import { cerca, lectura, GRUPOS } from './cerca.js';
 import { hallazgos, metros } from './hallazgos.js';
 import { abrirCentro } from './red.js';
 import { CAMARAS, demo, uid, leer, guardar, limpiarRonda, faltas, punto, problemaUrl, PUBLICAS } from './datos.js';
@@ -9,14 +10,14 @@ import { $, h, aviso, hora, coord, duracion } from './ui.js';
 
 const CLAVE = 'vigia.centro.v1', n0 = (v, d = 0) => v.toLocaleString('es-CL', { maximumFractionDigits: d });
 const E = leer(CLAVE, null) || { ...demo(), sala: uid(20) };
-E.avisos ??= []; E.publicas ??= true;
+E.avisos ??= []; E.publicas ??= true; E.radioCerca ??= 3000; E.cercaOff ??= ['otros'];
 for (const c of E.sitios.flatMap(s => s.camaras)) if (c.url?.includes('test-streams.mux.dev')) c.url = ''; // la demostración anterior traía un video de prueba
 E.activo = E.sitios.some(s => s.id === E.activo) ? E.activo : E.sitios[0]?.id;
 const salvar = () => { if (!guardar(CLAVE, E)) aviso('El navegador se quedó sin espacio. Exporta un respaldo y borra rondas antiguas.'); };
 const sitio = () => E.sitios.find(s => s.id === E.activo);
 // Resultados calculados por sitio; no se guardan porque se pueden volver a pedir.
 const calc = {}, C = () => calc[E.activo] ??= {};
-let tab = 'Situación', camSel = null, modo = null, capas = {}, catalogo = null, filtro = '', videos = new Map(), vivos = new Map(), claveIA = '';
+let tab = 'Situación', camSel = null, modo = null, capas = {}, catalogo = null, filtro = '', lugar = null, videos = new Map(), vivos = new Map(), claveIA = '';
 
 // ---------- mapa ----------
 const mapa = L.map('mapa', { zoomControl: false, preferCanvas: true }).setView([-33.4638, -70.6607], 16);
@@ -25,7 +26,7 @@ L.control.zoom({ position: 'topright' }).addTo(mapa); L.control.scale({ imperial
 const foto = L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 18, attribution: 'Imagen: Esri, Maxar, Earthstar Geographics' }).addTo(mapa);
 const calles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, className: 'oscuro', attribution: '© OpenStreetMap' });
 L.control.layers({ 'Foto aérea': foto, 'Calles': calles }, null, { position: 'topright', collapsed: false }).addTo(mapa);
-const g = Object.fromEntries(['sat', 'capas', 'sitio', 'ciego', 'vision', 'cam', 'ronda', 'vivo', 'edicion'].map(k => [k, L.layerGroup().addTo(mapa)]));
+const g = Object.fromEntries(['sat', 'capas', 'cerca', 'sitio', 'ciego', 'vision', 'cam', 'ronda', 'vivo', 'edicion'].map(k => [k, L.layerGroup().addTo(mapa)]));
 const icono = c => L.divIcon({ className: c, iconSize: null });
 const ir = p => { mapa.setView([p[0], p[1]], Math.max(mapa.getZoom(), 17)); L.circleMarker([p[0], p[1]], { radius: 16, color: '#fff', weight: 3, fill: false }).addTo(g.edicion); setTimeout(() => !modo && g.edicion.clearLayers(), 3500); };
 const bbox = (pol, m) => { const la = pol.map(p => p[0]), ln = pol.map(p => p[1]), dy = m / 111320, dx = dy / Math.cos(la[0] * Math.PI / 180); return [Math.min(...ln) - dx, Math.min(...la) - dy, Math.max(...ln) + dx, Math.max(...la) + dy]; };
@@ -72,14 +73,17 @@ function dibujarSitio(alTerminar) {
 }
 mapa.on('click', e => { const p = [e.latlng.lat, e.latlng.lng]; if (modo) modo.click(p); else identificar(p); });
 
+async function ubicar(t) {
+  const m = t.match(/^(-?\d+[.,]\d+)[\s,;]+(-?\d+[.,]\d+)$/); if (m) return [+m[1].replace(',', '.'), +m[2].replace(',', '.')];
+  const r = await (await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: t, format: 'json', limit: 1, countrycodes: 'cl' }))).json(); return r[0] ? [+r[0].lat, +r[0].lon] : null;
+}
 $('#nuevoSitio').onclick = () => {
   const nombre = h('input', { required: true, maxLength: 120, placeholder: 'Planta norte' }), donde = h('input', { placeholder: '-33.45, -70.66 o una dirección' });
   dialogo('Nuevo sitio', h('form.sec', {
     onsubmit: async ev => {
-      ev.preventDefault(); const t = donde.value.trim(), m = t.match(/^(-?\d+[.,]\d+)[\s,;]+(-?\d+[.,]\d+)$/);
+      ev.preventDefault(); const t = donde.value.trim();
       try {
-        if (m) mapa.setView([+m[1].replace(',', '.'), +m[2].replace(',', '.')], 17);
-        else if (t) { const r = await (await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: t, format: 'json', limit: 1, countrycodes: 'cl' }))).json(); if (!r[0]) return aviso('No encontré esa dirección. Prueba con coordenadas.'); mapa.setView([+r[0].lat, +r[0].lon], 17); }
+        if (t) { const p = await ubicar(t); if (!p) return aviso('No encontré esa dirección. Prueba con coordenadas.'); mapa.setView(p, 17); }
       } catch { return aviso('El buscador de direcciones no respondió. Prueba con coordenadas.'); }
       $('#dlg').close();
       dibujarSitio(pol => { const s = { id: uid(), nombre: nombre.value.trim(), poligono: pol, camaras: [] }; E.sitios.push(s); activar(s.id); salvar(); });
@@ -87,10 +91,10 @@ $('#nuevoSitio').onclick = () => {
   }, h('label', {}, 'Nombre', nombre), h('label', {}, 'Dónde está (opcional)', donde), h('p.nota', {}, 'La dirección se busca en OpenStreetMap. Si el lugar es reservado, usa coordenadas o mueve el mapa a mano.'), h('div.fila', {}, h('button.b.p', {}, 'Dibujar en el mapa'))));
 };
 function activar(id) {
-  E.activo = id; camSel = null; g.sat.clearLayers(); g.ronda.clearLayers(); const s = sitio();
+  E.activo = id; camSel = null; lugar = null; g.sat.clearLayers(); g.ronda.clearLayers(); const s = sitio();
   $('#sitio').replaceChildren(...E.sitios.map(x => h('option', { value: x.id, selected: x.id === id }, x.nombre)));
   if (s) mapa.fitBounds(s.poligono, { padding: [40, 40] });
-  dibujar(); pintar(); cargarEdificios(); difundirSitio();
+  dibujar(); pintar(); cargarEdificios(); difundirSitio(); verCerca();
 }
 $('#sitio').onchange = e => { activar(e.target.value); salvar(); };
 
@@ -185,7 +189,7 @@ const SEC = {
     h('section.sec', {}, h('h2', {}, 'Landsat'), h('p.nota', {}, c.landsat ? `Escena del ${c.landsat.fecha}, con píxeles de 30 m.` : 'Última escena con pocas nubes de Landsat 8 o 9, como capa de fondo.'),
       boton(capas.landsat ? 'Quitar Landsat' : 'Mostrar Landsat', async () => { if (capas.landsat) { capas.landsat.remove(); delete capas.landsat; return; } c.landsat ??= await S2.landsat(bbox(s.poligono, 200)); capas.landsat = L.tileLayer(c.landsat.url, { minZoom: 7, maxNativeZoom: 13, maxZoom: 20, attribution: 'Landsat: USGS, Microsoft Planetary Computer' }).addTo(mapa); mapa.setZoom(13); }))];
   },
-  'Capas': () => {
+  'Cerca': () => {
     const cont = h('div'), total = catalogo?.reduce((a, s) => a + s.l.length, 0);
     const clave = (s, l) => s.u + '|' + l[0];
     const mostrar = () => {
@@ -195,7 +199,7 @@ const SEC = {
       cont.replaceChildren(h('p.nota', {}, `${n0(r.length)} de ${n0(total)} capas`), lista(r.slice(0, 60).map(([, s, l, k, on]) => h('li', {}, h('label', {}, h('input', { type: 'checkbox', checked: on, onchange: e => alternar(s, l, k, e.target) }), h('span', {}, l[1], h('small', {}, `${s.t}, ${s.o}`))))), 'Ninguna capa coincide. Prueba con otra palabra.'));
     };
     if (catalogo) mostrar();
-    return [h('section.sec', {}, h('h2', {}, 'Capas de la IDE de Chile'), h('p.nota', {}, 'Servicios públicos del catálogo de geoportal.cl y de MOP, CIREN, MMA y SMA. Cada capa se pide directo a su organismo. Con una capa encendida, haz clic en el mapa para leer sus datos.'),
+    return [...panelCerca(), h('details.sec', { open: verCatalogo, ontoggle: e => { verCatalogo = e.target.open; if (verCatalogo) cargarCatalogo(); } }, h('summary', {}, 'Agregar otra capa oficial'), h('p.nota', {}, 'Busca en el catálogo de geoportal.cl y de MOP, CIREN, MMA y SMA. Con una capa encendida, haz clic en el mapa para leer sus datos.'),
       catalogo ? [h('label', {}, 'Buscar capa', h('input', { type: 'search', value: filtro, placeholder: 'carabineros, tsunami, relaves…', oninput: e => { filtro = e.target.value; mostrar(); } })), cont] : h('p', {}, 'Cargando catálogo…')),
     ];
   },
@@ -222,12 +226,57 @@ function pintar() {
   p.replaceChildren(...SEC[tab]().flat().filter(Boolean)); p.scrollTop = y; p.setAttribute('aria-label', tab);
 }
 async function abrir(k) {
-  const otra = k !== tab; tab = k; pintar(); if (otra) $('#panel').scrollTop = 0;
+  const otra = k !== tab; tab = k; pintar(); if (otra) $('#panel').scrollTop = 0; if (otra && k === 'Cerca' && cercaHoy && !lugar) mapa.fitBounds(L.latLng(cercaHoy.c).toBounds(cercaHoy.radio * 2));
   $('#muro').hidden = k !== 'Video'; muro(); dibujar();
-  if (k === 'Capas' && !catalogo) try {
+}
+let verCatalogo = false;
+async function cargarCatalogo() {
+  if (!catalogo) try {
     const d = await (await fetch('datos/capas-ide.json')).json(), norm = t => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-    d.forEach(s => { s.b = Object.fromEntries(s.l.map(l => [l[0], norm(`${l[1]} ${s.t} ${s.o}`)])); }); catalogo = d; if (tab === 'Capas') pintar();
+    d.forEach(s => { s.b = Object.fromEntries(s.l.map(l => [l[0], norm(`${l[1]} ${s.t} ${s.o}`)])); }); catalogo = d; if (tab === 'Cerca') pintar();
   } catch { aviso('No se pudo cargar el catálogo de capas.'); }
+}
+
+// ---------- qué hay cerca ----------
+const cercaYa = new Map(); let cercaHoy = null, cercaTurno = 0;
+const kmTxt = m => m < 1000 ? `${n0(m)} m` : `${n0(m / 1000, 1)} km`;
+async function verCerca(encuadrar) {
+  const s = sitio(), c = (lugar?.p || (s && G.centro(s.poligono)))?.map(v => +v.toFixed(4)), turno = ++cercaTurno; if (!c) { cercaHoy = null; return dibujarCerca(); }
+  const k = [...c, E.radioCerca].join(), pinta = r => { if (turno !== cercaTurno) return; cercaHoy = r; dibujarCerca(); if (tab === 'Cerca') pintar(); };
+  if (encuadrar) mapa.fitBounds(L.latLng(c).toBounds(E.radioCerca * 2));
+  if (cercaYa.has(k)) return pinta(cercaYa.get(k));
+  pinta({ c, radio: E.radioCerca, items: [], fallas: [], parcial: [], listo: false, vacio: true });
+  const r = await cerca(c, E.radioCerca, cargarEdificios(), pinta); if (!r.fallas.length) cercaYa.set(k, r); pinta(r);
+}
+function fijarLugar(p, nombre) { lugar = p && { p, nombre }; mapa.closePopup(); if (tab !== 'Cerca') abrir('Cerca'); verCerca(true); }
+const globo = i => h('div', {}, h('h3', {}, i.nombre), h('p.nota', {}, `${i.clase}, a ${kmTxt(i.m)}`), h('p.nota', {}, 'Fuente: ' + i.fuente));
+function dibujarCerca() {
+  g.cerca.clearLayers(); const r = cercaHoy; if (!r) return;
+  L.circle(r.c, { radius: r.radio, color: '#fff', weight: 1, dashArray: '6 6', fill: false, interactive: false }).addTo(g.cerca);
+  if (lugar) L.marker(lugar.p, { icon: icono('pin'), interactive: false }).addTo(g.cerca);
+  // primero áreas y líneas, para que los puntos queden encima
+  for (const i of [...r.items].sort((a, b) => !a.partes - !b.partes || !a.area - !b.area)) {
+    if (E.cercaOff.includes(i.grupo)) continue; const color = GRUPOS[i.grupo][1], op = { bubblingMouseEvents: false };
+    const x = !i.partes ? L.circleMarker(i.p, { ...op, radius: 7, color: '#161515', weight: 2, fillColor: color, fillOpacity: 1 }) : i.area ? L.polygon(i.partes, { ...op, color, weight: 2, fillOpacity: .15 }) : L.polyline(i.partes, { ...op, color, weight: 4 });
+    x.bindTooltip(() => `${i.nombre}`.replace(/[<>&]/g, '')).bindPopup(() => globo(i)).addTo(g.cerca);
+  }
+}
+function panelCerca() {
+  const s = sitio(), r = cercaHoy, donde = h('input', { placeholder: 'Dirección, ciudad o coordenadas', 'aria-label': 'Lugar de interés' });
+  return [h('section.sec', {}, h('h2', {}, 'Qué hay cerca'), h('p.nota', {}, `Lugar: ${lugar ? lugar.nombre : s ? s.nombre : 'ninguno'}.`),
+    h('form.fila', { onsubmit: async e => { e.preventDefault(); const t = donde.value.trim(); if (!t) return; try { const p = await ubicar(t); p ? fijarLugar(p, t) : aviso('No encontré ese lugar en Chile. Prueba con coordenadas.'); } catch { aviso('El buscador no respondió. Prueba con coordenadas.'); } } }, donde, h('button.b', {}, 'Buscar')),
+    h('div.fila', {}, h('button.b', { type: 'button', onclick: () => fijar({ click: p => { fijar(null); fijarLugar(p, coord(p)); } }, 'Marca el lugar de interés en el mapa.') }, 'Marcar en el mapa'), lugar && s ? h('button.b', { type: 'button', onclick: () => fijarLugar(null) }, 'Volver al sitio') : null, r ? h('button.b', { type: 'button', onclick: () => mapa.fitBounds(L.latLng(r.c).toBounds(r.radio * 2)) }, 'Ver todo el radio') : null),
+    h('label', {}, 'Radio', h('select', { onchange: e => { E.radioCerca = +e.target.value; salvar(); verCerca(true); } }, ...[1000, 3000, 5000, 10000].map(m => h('option', { value: m, selected: m === E.radioCerca }, kmTxt(m))))),
+    r && !r.listo ? h('p', { role: 'status' }, r.vacio ? 'Consultando los servicios públicos…' : 'Falta la respuesta de OpenStreetMap…') : null),
+  r && !r.vacio ? h('section.sec', {}, h('h3', {}, 'Lectura'), lista(lectura(r).filter(x => r.listo || !x.texto.startsWith('Bomberos')).map(x => h('li' + (x.alerta ? '.alerta' : ''), {}, x.p ? h('button.link', { type: 'button', onclick: () => ir(x.p) }, x.texto) : h('p', {}, x.texto))), ''),
+    h('h3', {}, 'En el mapa'), lista(Object.entries(GRUPOS).map(([k, [nombre, color]]) => {
+      const it = r.items.filter(i => i.grupo === k);
+      return h('li', {}, h('label', {}, h('input', { type: 'checkbox', checked: !E.cercaOff.includes(k), onchange: e => { E.cercaOff = e.target.checked ? E.cercaOff.filter(x => x !== k) : [...E.cercaOff, k]; salvar(); dibujarCerca(); } }), h('span', {}, h('i.punto', { style: 'background:' + color }), `${nombre}: ${n0(it.length)}`, it[0] ? h('small', {}, `${it[0].nombre}, a ${kmTxt(it[0].m)}`) : null)),
+        it.length ? h('details', {}, h('summary', {}, 'Ver lista'), ...it.slice(0, 40).map(i => h('button.link', { type: 'button', onclick: () => ir(i.p) }, i.nombre, h('small', {}, `${i.clase}, a ${kmTxt(i.m)}`))), it.length > 40 ? h('p.nota', {}, `Se muestran los 40 más cercanos de ${n0(it.length)}.`) : null) : null);
+    }), ''),
+    r.parcial.length ? h('p.nota', {}, `Lista incompleta por tamaño: ${[...new Set(r.parcial)].join(', ')}. Usa un radio menor.`) : null,
+    r.fallas.length ? [h('p.nota', {}, `No respondió: ${[...new Set(r.fallas.map(f => f.nombre))].join(', ')}.`), h('button.b', { type: 'button', onclick: () => verCerca() }, 'Reintentar')] : null,
+    h('p.nota', {}, 'Distancias en línea recta. Son registros oficiales de distintos años (Carabineros 2014, energía 2016, educación 2021), así que confirma los datos antes de un operativo. Casi todas las fuentes cubren solo Chile.')) : null];
 }
 
 // ---------- capas públicas ----------
@@ -248,13 +297,14 @@ function alternar(s, [id, nombre], k, chk) {
 const ficha = (t, p) => h('div', {}, h('h3', {}, t), ...Object.entries(p || {}).filter(([k, v]) => v !== null && v !== '' && v !== ' ' && !/^(objectid|shape|gml_id|globalid)/i.test(k)).slice(0, 30).map(([k, v]) => h('p.nota', {}, `${k}: ${v}`)));
 async function identificar(p) {
   const b = mapa.getBounds(), t = mapa.getSize(), q = mapa.latLngToContainerPoint(p), ext = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+  const pop = L.popup({ maxWidth: 320 }).setLatLng(p), aqui = () => h('button.b', { type: 'button', onclick: () => fijarLugar(p, coord(p)) }, 'Ver qué hay cerca de aquí'); pop.setContent(aqui()).openOn(mapa);
   const r = (await Promise.all(Object.values(capas).filter(c => c.info).map(async ({ info: { s, id, nombre } }) => {
     try {
       if (s.k === 'map') { const d = await (await fetch(`${s.u}/identify?${new URLSearchParams({ f: 'json', geometry: `${p[1]},${p[0]}`, geometryType: 'esriGeometryPoint', sr: 4326, layers: 'all:' + id, tolerance: 6, mapExtent: ext.join(), imageDisplay: `${t.x},${t.y},96`, returnGeometry: false })}`)).json(); return d.results?.slice(0, 2).map(x => ficha(nombre, x.attributes)) || []; }
       const d = await (await fetch(`${s.u}?${new URLSearchParams({ service: 'WMS', version: '1.1.1', request: 'GetFeatureInfo', layers: id, query_layers: id, srs: 'EPSG:4326', bbox: ext.join(), width: t.x, height: t.y, x: Math.round(q.x), y: Math.round(q.y), info_format: 'application/json', feature_count: 2, buffer: 6 })}`)).json(); return d.features.map(f => ficha(nombre, f.properties));
     } catch { return [h('p.nota', {}, `"${nombre}" no entregó sus datos.`)]; }
   }))).flat();
-  if (r.length) L.popup({ maxWidth: 320 }).setLatLng(p).setContent(h('div', {}, ...r)).openOn(mapa);
+  if (r.length) pop.setContent(h('div', {}, aqui(), ...r));
 }
 
 // ---------- satélite ----------
@@ -287,7 +337,7 @@ async function analizarRadar(s, c) {
 function mostrarSat() { g.sat.clearLayers(); const c = C(), d = [c.sat, c.radar].find(x => x?.lienzos[c.vista]), l = d?.lienzos[c.vista]; if (l) L.imageOverlay(l.toDataURL(), [[d.bbox[1], d.bbox[0]], [d.bbox[3], d.bbox[2]]], { className: 'pixel', attribution: 'Contiene datos Copernicus Sentinel modificados' }).addTo(g.sat); }
 function datosIA() {
   const s = sitio(), { cob, ctx, sat, hallazgos: f } = C();
-  return { sitio: s.nombre, superficie_m2: Math.round(cob.m2), perimetro_m: Math.round(cob.perimetro), terreno_visible_pct: Math.round(cob.pct), perimetro_visible_pct: Math.round(cob.pctBorde), camaras: s.camaras.map(c => ({ nombre: c.nombre, tipo: c.tipo, angulo: c.fov, direccion: c.az, alcance_m: Math.round(G.alcanceUtil(c)) })), entorno: ctx || 'no analizado', satelite: { fecha: sat.fecha, comparado_con: sat.antes, sitio_pct: sat.sitio, franja_30m_pct: sat.borde, cambios: sat.cambios.slice(0, 10).map(c => ({ m2: c.m2, metros_al_borde: c.m })) }, reglas_activadas: f.map(x => `${x.nivel}: ${x.titulo}`) };
+  return { sitio: s.nombre, superficie_m2: Math.round(cob.m2), perimetro_m: Math.round(cob.perimetro), terreno_visible_pct: Math.round(cob.pct), perimetro_visible_pct: Math.round(cob.pctBorde), camaras: s.camaras.map(c => ({ nombre: c.nombre, tipo: c.tipo, angulo: c.fov, direccion: c.az, alcance_m: Math.round(G.alcanceUtil(c)) })), entorno: ctx || 'no analizado', cerca: !lugar && cercaHoy?.listo ? { radio_m: cercaHoy.radio, lectura: lectura(cercaHoy).map(x => x.texto) } : 'no consultado', satelite: { fecha: sat.fecha, comparado_con: sat.antes, sitio_pct: sat.sitio, franja_30m_pct: sat.borde, cambios: sat.cambios.slice(0, 10).map(c => ({ m2: c.m2, metros_al_borde: c.m })) }, reglas_activadas: f.map(x => `${x.nivel}: ${x.titulo}`) };
 }
 
 // ---------- rondas y red ----------
