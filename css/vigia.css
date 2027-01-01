@@ -27,6 +27,7 @@ label{display:block;font-weight:600}label>input:not([type=checkbox]),label>selec
 /* Centro de mando */
 .centro{height:100dvh;display:grid;grid-template:56px 46px 1fr/420px 1fr;grid-template-areas:"h h" "t m" "p m";overflow:hidden}
 .centro header{grid-area:h;display:flex;align-items:center;gap:14px;padding:0 18px;border-bottom:1px solid var(--grafito);background:var(--carbon)}
+.logo{display:flex;flex:none}.web{display:inline-flex;align-items:center;text-decoration:none}
 .sel{width:min(300px,30vw)}.sel select{margin:0;text-overflow:ellipsis}
 #tabs{grid-area:t;display:flex;background:var(--carbon);border-right:1px solid var(--grafito);overflow-x:auto;scrollbar-width:none}
 #tabs button{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;color:var(--gris);font-weight:600;font-size:.9rem;padding:0 8px;cursor:pointer}#tabs button:hover{color:#fff}#tabs [aria-selected=true]{color:#fff;border-color:var(--plata)}
@@ -45,7 +46,7 @@ label{display:block;font-weight:600}label>input:not([type=checkbox]),label>selec
 #muro{grid-area:m;z-index:800;background:var(--negro);overflow:auto;padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px;align-content:start}
 .video{background:var(--carbon);border-radius:8px;overflow:hidden}.video video,.video img,.video iframe,.video .nada{width:100%;aspect-ratio:16/9;background:#000;display:block;border:0;object-fit:contain}.video .nada{display:grid;place-items:center;color:var(--gris);text-align:center;padding:20px}.video>p{padding:10px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center;font-weight:600}
 dialog{background:var(--carbon);color:#fff;border:1px solid var(--medio);border-radius:10px;padding:22px;width:min(680px,94vw);max-height:90dvh}dialog::backdrop{background:#000a}dialog .sec{padding:16px 0}
-@media(max-width:800px){#tabs button{padding:0 4px;font-size:.84rem}.centro{grid-template:52px 38dvh 44px 1fr/100%;grid-template-areas:"h" "m" "t" "p"}.centro header{gap:10px;padding:0 12px}.centro header h1,.centro header #red span{display:none}.sel{width:auto;flex:1;min-width:0}#tabs{border-top:1px solid var(--grafito)}#panel,#tabs{border-right:0}#guia{font-size:.86rem;margin:8px}}
+@media(max-width:800px){#tabs button{padding:0 4px;font-size:.84rem}.centro{grid-template:52px 38dvh 44px 1fr/100%;grid-template-areas:"h" "m" "t" "p"}.centro header{gap:10px;padding:0 12px}.centro header h1,.centro header #red span,.centro .web{display:none}.sel{width:auto;flex:1;min-width:0}#tabs{border-top:1px solid var(--grafito)}#panel,#tabs{border-right:0}#guia{font-size:.86rem;margin:8px}}
 
 /* Celular del guardia */
 .movil{font-size:17px;min-height:100dvh;padding-bottom:calc(30px + env(safe-area-inset-bottom))}.movil header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 18px;background:var(--carbon);border-bottom:1px solid var(--grafito)}
