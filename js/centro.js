@@ -35,7 +35,7 @@ function calcular() {
   c.pl = pl; c.pol = s.poligono.map(pl.xy);
   c.cob = G.cobertura(c.pol, s.camaras.map(k => { const [x, y] = pl.xy(k.p); return { ...k, x, y }; }), (c.eds || []).map(e => e.map(pl.xy)));
   c.cob.zonas.forEach(z => { z.ll = pl.ll(z.c); });
-  c.hallazgos = hallazgos({ camaras: s.camaras, cob: c.cob, ctx: c.ctx, sat: c.sat });
+  c.hallazgos = hallazgos({ camaras: s.camaras, cob: c.cob, ctx: c.ctx, sat: c.sat, radar: c.radar });
 }
 function dibujar() {
   for (const k of ['sitio', 'ciego', 'vision', 'cam']) g[k].clearLayers();
@@ -165,6 +165,12 @@ const SEC = {
       sat.nublado > 20 ? h('p.nota.media', {}, `${n0(sat.nublado)} % de la ventana está tapada por nubes o sombra.`) : null,
       sat.antes ? [h('h3', {}, `Cambios desde ${sat.antes}`), lista(sat.cambios.slice(0, 12).map(z => h('li', {}, h('button.link', { type: 'button', onclick: () => ir(z.p) }, n0(z.m2) + ' m²'), h('p.nota', {}, z.m ? `A ${metros(z.m)} del borde` : 'Dentro del sitio'))), 'No hay cambios mayores a 600 m².')] : null,
       h('p.nota', {}, 'Son índices espectrales (NDVI, NDWI y diferencia entre fechas), no una red neuronal. Muestran dónde mirar; la causa se confirma en terreno o con dron.')) : null,
+    h('section.sec', {}, h('h2', {}, 'Radar Sentinel-1'), h('p.nota', {}, 'El radar ve de noche y con nubes. Compara la última pasada con lo habitual del lugar, que sale de las pasadas anteriores de la misma órbita.'),
+      c.radar ? [h('div.fila', { role: 'group', 'aria-label': 'Vista del radar en el mapa' }, ...[['radar', 'Imagen'], ['radarCambio', 'Cambios'], ['', 'Ocultar']].map(([k, t]) => h('button.b' + (c.vista === k ? '.p' : ''), { type: 'button', 'aria-pressed': String(c.vista === k), onclick: () => ver(k) }, t))),
+        h('h3', {}, `Cambios en la pasada del ${c.radar.fecha}`), lista(c.radar.cambios.slice(0, 12).map(z => h('li', {}, h('button.link', { type: 'button', onclick: () => ir(z.p) }, n0(z.m2) + ' m²'), h('p.nota', {}, z.m ? `A ${metros(z.m)} del borde` : 'Dentro del sitio'))), 'Nada cambió más de lo habitual en zonas de 800 m² o más.'),
+        h('h3', {}, 'Superficie distinta a lo habitual'), h('p.nota', {}, 'Dentro del sitio y hasta 100 m del borde, en cada pasada.'), lista(c.radar.fechas.map((f, i) => h('li', {}, h('p', {}, `${f}: ${n0(c.radar.area[i])} m²`)))),
+        h('p.nota', {}, 'Lluvia, cultivos, viento en los árboles y vehículos grandes también cambian la señal. Sirve para saber dónde mirar, no qué pasó.')] : null,
+      boton(c.radar ? 'Volver a analizar el radar' : 'Analizar radar', () => analizarRadar(s, c), !c.radar)),
     h('section.sec', {}, h('h2', {}, 'Landsat'), h('p.nota', {}, c.landsat ? `Escena del ${c.landsat.fecha}, con píxeles de 30 m.` : 'Última escena con pocas nubes de Landsat 8 o 9, como capa de fondo.'),
       boton(capas.landsat ? 'Quitar Landsat' : 'Mostrar Landsat', async () => { if (capas.landsat) { capas.landsat.remove(); delete capas.landsat; return; } c.landsat ??= await S2.landsat(bbox(s.poligono, 200)); capas.landsat = L.tileLayer(c.landsat.url, { minZoom: 7, maxNativeZoom: 13, maxZoom: 20, attribution: 'Landsat: USGS, Microsoft Planetary Computer' }).addTo(mapa); mapa.setZoom(13); }))];
   },
@@ -258,7 +264,14 @@ async function analizarSat(s, c) {
   c.sat = { ...r, fecha: ea.fecha, antes: eb?.fecha, lienzos, bbox: gr.bbox, png: [{ titulo: `Sentinel-2 color real del ${ea.fecha}. Borde blanco: el sitio. La ventana incluye 1 km alrededor.`, data: conBorde(lienzos.color) }, ...(b ? [{ titulo: `Zonas que cambiaron entre ${eb.fecha} y ${ea.fecha}, en rojo.`, data: conBorde(lienzos.cambio) }] : [])] };
   c.vista = 'color'; if (s.id === E.activo) { mostrarSat(); mapa.fitBounds([[gr.bbox[1], gr.bbox[0]], [gr.bbox[3], gr.bbox[2]]]); }
 }
-function mostrarSat() { g.sat.clearLayers(); const c = C(), l = c.sat?.lienzos[c.vista]; if (l) L.imageOverlay(l.toDataURL(), [[c.sat.bbox[1], c.sat.bbox[0]], [c.sat.bbox[3], c.sat.bbox[2]]], { className: 'pixel', attribution: 'Contiene datos Copernicus Sentinel modificados' }).addTo(g.sat); }
+async function analizarRadar(s, c) {
+  await cargarGeoTIFF(); const b = bbox(s.poligono, 1000), gr = S2.grilla(b);
+  if (gr.w * gr.h > 1.5e6) throw new Error('el sitio es muy grande para analizarlo en el navegador (máximo cerca de 12 por 12 km)');
+  const ps = await S2.pasadasRadar(b), series = await S2.leerRadar(ps, gr), r = S2.analizarRadar(gr, series, c.pl, c.pol);
+  c.radar = { ...r, fecha: ps[0].fecha, fechas: ps.map(p => p.fecha), bbox: gr.bbox, lienzos: { radar: S2.colorRadar(gr, series[0]), radarCambio: S2.pintar(gr, k => r.marca[k] ? [240, 104, 76, 230] : [0, 0, 0, 70]) } };
+  c.vista = 'radar'; if (s.id === E.activo) { calcular(); mostrarSat(); mapa.fitBounds([[gr.bbox[1], gr.bbox[0]], [gr.bbox[3], gr.bbox[2]]]); }
+}
+function mostrarSat() { g.sat.clearLayers(); const c = C(), d = [c.sat, c.radar].find(x => x?.lienzos[c.vista]), l = d?.lienzos[c.vista]; if (l) L.imageOverlay(l.toDataURL(), [[d.bbox[1], d.bbox[0]], [d.bbox[3], d.bbox[2]]], { className: 'pixel', attribution: 'Contiene datos Copernicus Sentinel modificados' }).addTo(g.sat); }
 function datosIA() {
   const s = sitio(), { cob, ctx, sat, hallazgos: f } = C();
   return { sitio: s.nombre, superficie_m2: Math.round(cob.m2), perimetro_m: Math.round(cob.perimetro), terreno_visible_pct: Math.round(cob.pct), perimetro_visible_pct: Math.round(cob.pctBorde), camaras: s.camaras.map(c => ({ nombre: c.nombre, tipo: c.tipo, angulo: c.fov, direccion: c.az, alcance_m: Math.round(G.alcanceUtil(c)) })), entorno: ctx || 'no analizado', satelite: { fecha: sat.fecha, comparado_con: sat.antes, sitio_pct: sat.sitio, franja_30m_pct: sat.borde, cambios: sat.cambios.slice(0, 10).map(c => ({ m2: c.m2, metros_al_borde: c.m })) }, reglas_activadas: f.map(x => `${x.nivel}: ${x.titulo}`) };

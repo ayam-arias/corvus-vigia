@@ -15,6 +15,8 @@ El sitio, las cámaras y la ronda de ejemplo son ficticios. Este repositorio es 
 | Terreno y perímetro sin cobertura | Funciona. Considera los edificios de OpenStreetMap; no considera relieve, árboles ni altura. |
 | Entorno: policía, bomberos, hospital, vía pública, límite urbano, industrias, relaves, energía, incendios | Funciona con fuentes públicas. Si un servidor no responde, el panel lo dice. |
 | Sentinel-2: color, vegetación y cambios entre dos fechas | Funciona. Son índices espectrales con píxeles de 10 m, no una red neuronal. No se ve una persona ni un corte en un cierre. |
+| Radar Sentinel-1: última pasada contra las anteriores de la misma órbita | Funciona, también de noche y con nubes. Marca cambios de 5 dB en zonas de 800 m² o más. En bosques y cultivos da más falsas alarmas. |
+| Avisos e informe semanal | Funciona. Pide evidencia, confianza y una segunda persona que aprueba, pero no comprueba identidades. |
 | Landsat 8 y 9 | Funciona como capa de fondo, con píxeles de 30 m. |
 | Capas de la IDE de Chile | 3.648 capas de 397 servicios que respondieron el 1 de enero de 2027, de 485 revisados. |
 | Informe con IA | Conectado a la API de Claude. Probado solo con una respuesta simulada: falta probarlo con una clave real. |
@@ -67,6 +69,7 @@ No hay compilación. Las bibliotecas están en `lib/`: Leaflet 1.9.4 (BSD-2), Pe
 ## Fuentes y condiciones de uso
 
 - Contiene datos Copernicus Sentinel modificados, servidos por Earth Search (Element 84).
+- Radar Sentinel-1 corregido por relieve (RTC), servido por Microsoft Planetary Computer.
 - Landsat: USGS, servido por Microsoft Planetary Computer.
 - © colaboradores de OpenStreetMap, licencia ODbL.
 - Foto aérea: Esri World Imagery. Revisa sus condiciones antes de un uso comercial.

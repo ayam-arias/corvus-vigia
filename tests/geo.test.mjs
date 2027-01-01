@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../js/geo.js';
+import { suavizar, analizarRadar } from '../js/satelite.js';
 import { hallazgos } from '../js/hallazgos.js';
 import { limpiarRonda, demo } from '../js/datos.js';
 import { limpiarAviso, problemaAprobar, semana, origenes } from '../js/avisos.js';
@@ -61,4 +62,11 @@ test('el informe semanal cuenta solo el sitio y los últimos 7 días', () => {
   assert.deepEqual([r.aprobados.length, r.rondas, r.novedades, r.faltas, r.ficticio], [1, 1, 1, 1, true]);
   assert.equal(semana(s, d.avisos, d.rondas, ahora + 9 * 864e5).rondas, 0); assert.equal(semana({ id: 'otro', nombre: 'otro' }, d.avisos, d.rondas, ahora).aprobados.length, 0);
   assert.equal(origenes(s, d.rondas, [])[0].confianza, 'baja');
+});
+test('radar: marca un cambio sostenido en una zona y no el resto', () => {
+  const w = 20, c = [-33.45, -70.66], pl = g.plano(c), gr = { w, h: w, ll: k => pl.ll([(k % w - 10) * 10, (10 - Math.floor(k / w)) * 10]) };
+  const base = new Array(400).fill(-10), hoy = base.map((v, k) => k % w >= 8 && k % w < 12 && k >= 160 && k < 240 ? -2 : v);
+  const r = analizarRadar(gr, [hoy, base, base, base], pl, cuad(-50, -50, 100));
+  assert.deepEqual(r.area, [1600, 0, 0, 0]); assert.equal(r.cambios.length, 1); assert.equal(r.cambios[0].m, 0);
+  const s = suavizar([1, 1, 1, 1, 1, 1, 1, 1, 0], 3); cerca(s[0], 0, 1e-9); cerca(s[8], 0, 1e-9); // un vacío no baja el promedio
 });

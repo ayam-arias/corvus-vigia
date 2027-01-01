@@ -24,19 +24,23 @@ export function grilla([o, s, e, n]) { // píxeles de ~10 m alineados a Mercator
   return { w, h, bbox: [o, s, e, n], ll: k => [inv(a + (b - a) * (Math.floor(k / w) + .5) / h), o + (e - o) * (k % w + .5) / w] };
 }
 
-// Bandas remuestreadas a la grilla por vecino más cercano, en reflectancia (0 a 1).
-export async function bandas(esc, g) {
-  const p = esc.f.properties, epsg = p['proj:epsg'] ?? +String(p['proj:code']).split(':')[1], zona = epsg % 100, sur = epsg > 32700;
+// Devuelve un lector de bandas remuestreadas a la grilla por vecino más cercano.
+function lector(p, g) {
+  const epsg = p['proj:epsg'] ?? +String(p['proj:code']).split(':')[1], zona = epsg % 100, sur = epsg > 32700;
   const xy = Array.from({ length: g.w * g.h }, (_, k) => utm(g.ll(k), zona, sur));
   const lim = [0, 1].map(i => xy.reduce((m, q) => [Math.min(m[0], q[i]), Math.max(m[1], q[i])], [Infinity, -Infinity]));
-  const uno = async nom => {
-    const a = esc.f.assets[nom], [px, , x0, , , y0] = a['proj:transform'];
-    const im = await (await GeoTIFF.fromUrl(a.href)).getImage();
+  return async (href, [px, , x0, , , y0]) => {
+    const im = await (await GeoTIFF.fromUrl(href)).getImage();
     const c0 = Math.floor((lim[0][0] - x0) / px), c1 = Math.ceil((lim[0][1] - x0) / px) + 1, f0 = Math.floor((y0 - lim[1][1]) / px), f1 = Math.ceil((y0 - lim[1][0]) / px) + 1;
     const [v] = await im.readRasters({ window: [c0, f0, c1, f1], fillValue: 0 });
     return xy.map(([x, y]) => v[(Math.floor((y0 - y) / px) - f0) * (c1 - c0) + Math.floor((x - x0) / px) - c0]);
   };
-  const nom = ['red', 'green', 'blue', 'nir', 'swir16', 'scl'], r = await Promise.all(nom.map(uno)), o = {};
+}
+
+// Sentinel-2 en reflectancia (0 a 1).
+export async function bandas(esc, g) {
+  const p = esc.f.properties, uno = lector(p, g);
+  const nom = ['red', 'green', 'blue', 'nir', 'swir16', 'scl'], r = await Promise.all(nom.map(n => uno(esc.f.assets[n].href, esc.f.assets[n]['proj:transform']))), o = {};
   const resta = p['earthsearch:boa_offset_applied'] === false && +p['s2:processing_baseline'] >= 4 ? 1000 : 0;
   nom.forEach((k, i) => { o[k] = k === 'scl' ? r[i] : r[i].map(v => v ? Math.max(0, v - resta) / 10000 : NaN); });
   o.ok = o.scl.map((s, k) => s > 1 && s !== 3 && s < 8 && o.red[k] === o.red[k] && o.nir[k] === o.nir[k]); // sin nube, sombra, nieve ni vacío
@@ -79,3 +83,36 @@ export function analizar(g, b, antes, pl, pol) {
   }
   return r;
 }
+
+// ---------- Sentinel-1: radar, ve de noche y con nubes ----------
+// Pasadas de una misma órbita: solo así el radar mira desde el mismo lado y las fechas se pueden comparar.
+export async function pasadasRadar(bbox, n = 7) {
+  const d = await pedir(`${PC}/stac/v1/search?${new URLSearchParams({ collections: 'sentinel-1-rtc', bbox: bbox.join(), limit: 60, sortby: '-datetime' })}`);
+  const ok = d.features.filter(f => f.assets.vv && f.bbox[0] <= bbox[0] && f.bbox[1] <= bbox[1] && f.bbox[2] >= bbox[2] && f.bbox[3] >= bbox[3]), orb = f => f.properties['sat:relative_orbit'];
+  const o = ok.map(orb).find(x => ok.filter(f => orb(f) === x).length >= 4); // la más reciente que tenga con qué comparar
+  if (o === undefined) throw new Error('no hay suficientes pasadas de radar sobre este lugar');
+  const dias = new Set();
+  return ok.filter(f => orb(f) === o).map(f => ({ fecha: f.properties.datetime.slice(0, 10), f })).filter(e => !dias.has(e.fecha) && dias.add(e.fecha)).slice(0, n);
+}
+
+const mediana = a => { const s = a.filter(v => v === v).sort((p, q) => p - q), m = s.length >> 1; return !s.length ? NaN : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+// Promedio de 3 por 3 píxeles en potencia, para bajar el grano propio del radar. Devuelve decibeles.
+export function suavizar(v, w) {
+  return v.map((_, k) => { let s = 0, n = 0; const x = k % w; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const q = v[k + j * w + i]; if (x + i >= 0 && x + i < w && q > 0) { s += q; n++; } } return n ? 10 * Math.log10(s / n) : NaN; });
+}
+export async function leerRadar(ps, g) {
+  const { token } = await pedir(`${PC}/sas/v1/token/sentinel-1-rtc`);
+  return Promise.all(ps.map(async e => suavizar(await lector(e.f.properties, g)(`${e.f.assets.vv.href}?${token}`, e.f.properties['proj:transform'] ?? e.f.assets.vv['proj:transform']), g.w)));
+}
+
+// Cada pasada contra lo habitual, que es la mediana de las demás. series va de la más nueva a la más antigua.
+export const UMBRAL_DB = 5;
+export function analizarRadar(g, series, pl, pol) {
+  const xy = Array.from({ length: g.w * g.h }, (_, k) => pl.xy(g.ll(k))), en = xy.map(p => dentro(p, pol)), d = xy.map(p => alBorde(p, pol)), cerca = xy.map((_, k) => en[k] || d[k] <= 100);
+  const marcas = series.map((s, i) => { const m = s.map((v, k) => Math.abs(v - mediana(series.filter((_, j) => j !== i).map(o => o[k]))) >= UMBRAL_DB); const q = new Array(m.length).fill(false); grupos(m, g.w).filter(z => z.length >= 8).forEach(z => z.forEach(k => { q[k] = true; })); return q; });
+  return {
+    marca: marcas[0], area: marcas.map(m => 100 * m.filter((v, k) => v && cerca[k]).length),
+    cambios: grupos(marcas[0], g.w).map(z => { const k = z.reduce((a, q) => d[q] < d[a] ? q : a); return { m2: z.length * 100, m: z.some(q => en[q]) ? 0 : Math.round(d[k]), p: g.ll(k) }; }).sort((a, q) => a.m - q.m),
+  };
+}
+export const colorRadar = (g, s) => { const [a, z] = corte(s); return pintar(g, k => { const v = 255 * Math.min(1, Math.max(0, (s[k] - a) / (z - a || 1))); return [v, v, v, s[k] === s[k] ? 255 : 0]; }); };

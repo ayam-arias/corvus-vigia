@@ -2,7 +2,7 @@
 const n = (v, d = 0) => v.toLocaleString('es-CL', { maximumFractionDigits: d });
 export const metros = m => m >= 1000 ? n(m / 1000, 1) + ' km' : n(m) + ' m';
 
-export function hallazgos({ camaras, cob, ctx, sat }) {
+export function hallazgos({ camaras, cob, ctx, sat, radar }) {
   const H = [], add = (nivel, titulo, detalle, punto) => H.push({ nivel, titulo, detalle, punto });
   if (!camaras.length) add('alto', 'Sitio sin cámaras', 'No hay ninguna cámara ubicada, así que todo el terreno depende de las rondas.');
   else if (cob) {
@@ -23,6 +23,7 @@ export function hallazgos({ camaras, cob, ctx, sat }) {
   }
   if (sat?.borde && sat.borde.veg >= 15) add(sat.borde.veg >= 40 ? 'medio' : 'bajo', `Vegetación en ${n(sat.borde.veg)} % de la franja del perímetro`, 'Puede ocultar a una persona y tapar cámaras. Sentinel-2 ve manchas de 10 m, no arbustos sueltos.');
   sat?.cambios?.slice(0, 3).forEach((c, i) => add(c.m < 100 ? 'medio' : 'bajo', `Cambio de superficie ${i + 1}: ${n(c.m2)} m²`, `A ${metros(c.m)} del sitio, entre ${sat.antes} y ${sat.fecha}. Puede ser obra, acopio, riego o estación del año.`, c.p));
+  radar?.cambios?.filter(c => c.m <= 100).slice(0, 3).forEach((c, i) => add('medio', `Cambio en el radar ${i + 1}: ${n(c.m2)} m²`, `${c.m ? `A ${metros(c.m)} del borde` : 'Dentro del sitio'}, en la pasada del ${radar.fecha}. Se sale de lo habitual del lugar; la causa se confirma en terreno.`, c.p));
   const o = { alto: 0, medio: 1, bajo: 2 };
   return H.sort((a, b) => o[a.nivel] - o[b.nivel]);
 }
