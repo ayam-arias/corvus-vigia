@@ -70,5 +70,9 @@ export function demo() {
         { t: t0 + 9e5, tipo: 'Vuelo de dron', gravedad: '', texto: 'Vuelo de 6 minutos sobre el borde sur, sin novedad.', p: traza[30] },
       ],
     }],
+    avisos: [{
+      id: 'avisodemo1', sitio: 'demo0001', t: t0 + 72e4, ficticio: true, titulo: 'Luminaria apagada en la esquina suroriente', que: 'El guardia informó una luminaria apagada durante la ronda de noche.', p: traza[24],
+      evidencia: 'Ronda de Guardia de ejemplo (registro ficticio).', confianza: 'media', falta: 'No se sabe si falló la ampolleta o la alimentación eléctrica.', accion: 'Enviar mantención y sumar un punto de control en esa esquina.', redacta: 'Operador de ejemplo', aprueba: { nombre: 'Jefatura de ejemplo', t: t0 + 2 * 36e5 },
+    }],
   };
 }

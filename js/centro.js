@@ -4,10 +4,12 @@ import { edificios, entorno, informeIA } from './contexto.js';
 import { hallazgos, metros } from './hallazgos.js';
 import { abrirCentro } from './red.js';
 import { CAMARAS, demo, uid, leer, guardar, limpiarRonda, faltas, punto, problemaUrl } from './datos.js';
+import { CONFIANZA, limpiarAviso, problemaAprobar, origenes, semana } from './avisos.js';
 import { $, h, aviso, hora, coord, duracion } from './ui.js';
 
 const CLAVE = 'vigia.centro.v1', n0 = (v, d = 0) => v.toLocaleString('es-CL', { maximumFractionDigits: d });
 const E = leer(CLAVE, null) || { ...demo(), sala: uid(20) };
+E.avisos ??= [];
 E.activo = E.sitios.some(s => s.id === E.activo) ? E.activo : E.sitios[0]?.id;
 const salvar = () => { if (!guardar(CLAVE, E)) aviso('El navegador se quedó sin espacio. Exporta un respaldo y borra rondas antiguas.'); };
 const sitio = () => E.sitios.find(s => s.id === E.activo);
@@ -126,8 +128,14 @@ const SEC = {
       h('section.sec', {}, h('h2', {}, 'Sitio'), h('div.fila', {},
         h('button.b', { type: 'button', onclick: () => dibujarSitio(p => { s.poligono = p; calc[s.id] = {}; cambio(); cargarEdificios(); }) }, 'Redibujar borde'),
         h('button.b', { type: 'button', onclick: exportar }, 'Exportar respaldo'), h('label.b', {}, 'Importar', h('input.oculto', { type: 'file', accept: '.json', onchange: importar })),
-        h('button.b.x', { type: 'button', onclick: () => { if (E.sitios.length < 2) return aviso('Crea otro sitio antes de borrar este.'); if (confirm(`¿Borrar "${s.nombre}" y sus ${s.camaras.length} cámaras? No se puede deshacer.`)) { E.sitios = E.sitios.filter(x => x !== s); activar(E.sitios[0].id); salvar(); } } }, 'Borrar sitio'))),
+        h('button.b.x', { type: 'button', onclick: () => { if (E.sitios.length < 2) return aviso('Crea otro sitio antes de borrar este.'); if (confirm(`¿Borrar "${s.nombre}", sus cámaras y sus avisos? No se puede deshacer.`)) { E.sitios = E.sitios.filter(x => x !== s); E.avisos = E.avisos.filter(a => a.sitio !== s.id); activar(E.sitios[0].id); salvar(); } } }, 'Borrar sitio'))),
     ];
+  },
+  'Avisos': () => {
+    const s = sitio(), av = E.avisos.filter(a => a.sitio === s.id).sort((a, b) => b.t - a.t);
+    return [h('section.sec', {}, h('h2', {}, 'Avisos'), h('p.nota', {}, 'Un aviso junta qué pasó, la evidencia, cuánta confianza hay y qué falta saber. Lo redacta una persona y lo aprueba otra.'),
+      h('div.fila', {}, h('button.b.p', { type: 'button', onclick: () => editarAviso() }, 'Nuevo aviso'), h('button.b', { type: 'button', onclick: verSemana }, 'Informe semanal'))),
+    h('section.sec', {}, lista(av.map(a => h('li', {}, h('h3', {}, h('button.link', { type: 'button', onclick: () => verAviso(a) }, a.titulo), h('span.nivel' + (a.aprueba ? '.enVivo' : '.medio'), {}, a.aprueba ? 'Aprobado' : 'Borrador')), h('p.nota', {}, `${hora(a.t)}, confianza ${a.confianza}${a.ficticio ? '. Ejemplo ficticio' : ''}`))), 'Este sitio no tiene avisos.'))];
   },
   'Cámaras': () => {
     const s = sitio(), c = s.camaras.find(x => x.id === camSel);
@@ -271,6 +279,36 @@ function verRonda(r) {
   h('section.sec', {}, h('h3', {}, 'Bitácora'), lista([...r.eventos].sort((a, b) => a.t - b.t).map(e => h('li', {}, h('h3', {}, e.tipo, e.gravedad ? h('span.nivel.' + e.gravedad, {}, 'Gravedad ' + e.gravedad) : null), h('p', {}, e.texto), h('p.nota.num', {}, `${hora(e.t)}, ${coord(e.p)}${e.p?.[2] ? `, precisión ${n0(e.p[2])} m` : ''}`))), 'Sin registros.')),
   chk('Elementos de protección', r.epp), chk('Bitácora y entrega de turno', r.bitacora), r.dron ? chk(`Dron: ${r.dron.equipo || 'sin nombre'}, batería ${r.dron.bateria} %`, r.dron.lista) : h('section.sec', {}, h('p', {}, 'Ronda sin dron.')));
 }
+// ---------- avisos ----------
+function editarAviso(a = null) {
+  const s = sitio(), desde = a ? [] : origenes(s, E.rondas, C().hallazgos || []), b = { ...(a || { t: Date.now(), p: null, confianza: 'baja' }) };
+  const campo = (k, t, max, o = {}) => { const i = h(max > 200 ? 'textarea' : 'input', { maxLength: max, rows: 2, ...o }); i.value = b[k] || ''; return [k, i, h('label', {}, t, i)]; };
+  const cs = [campo('titulo', 'Título', 160, { required: true }), campo('que', 'Qué pasó', 2000, { required: true }), campo('evidencia', 'Evidencia y fuentes', 2000), campo('falta', 'Qué no se sabe', 1000), campo('accion', 'Acción sugerida', 1000), campo('redacta', 'Redacta', 80, { required: true })];
+  const conf = h('select', {}, ...Object.entries(CONFIANZA).map(([k, v]) => h('option', { value: k }, v))); conf.value = b.confianza;
+  const donde = h('p.nota', {}), pon = () => { donde.textContent = `${hora(b.t)}, ${coord(b.p)}`; }; pon();
+  dialogo(a ? 'Editar aviso' : 'Nuevo aviso', h('form.sec', { onsubmit: ev => {
+    ev.preventDefault(); const n = limpiarAviso({ ...b, id: a?.id || uid(), sitio: s.id, confianza: conf.value, aprueba: null, ...Object.fromEntries(cs.map(([k, i]) => [k, i.value])) });
+    if (!n) return aviso('El título no puede quedar vacío.');
+    if (a) E.avisos[E.avisos.findIndex(x => x.id === a.id)] = n; else E.avisos.push(n); salvar(); pintar(); verAviso(n);
+  } }, desde.length ? h('label', {}, 'Partir de', h('select', { onchange: e => { const o = desde[e.target.value]; if (!o) return; Object.assign(b, { t: o.t, p: o.p, ficticio: o.ficticio }); cs.forEach(([k, i]) => { if (k !== 'redacta') i.value = o[k] || ''; }); conf.value = o.confianza; pon(); } }, h('option', { value: '' }, 'En blanco'), ...desde.map((o, i) => h('option', { value: String(i) }, o.titulo)))) : null,
+    donde, ...cs.slice(0, 3).map(c => c[2]), h('label', {}, 'Confianza', conf), ...cs.slice(3).map(c => c[2]), h('div.fila', {}, h('button.b.p', {}, 'Guardar borrador'))));
+}
+const fichaAviso = a => [h('p', {}, a.que), h('dl.cifras', {}, ...[['Cuándo', hora(a.t)], ['Dónde', coord(a.p)], ['Confianza', CONFIANZA[a.confianza]], ['Evidencia', a.evidencia], ['Qué no se sabe', a.falta], ['Acción sugerida', a.accion], ['Redacta', a.redacta], ['Aprueba', a.aprueba ? `${a.aprueba.nombre}, ${hora(a.aprueba.t)}` : 'Pendiente']].map(([t, v]) => h('div.t', {}, h('dt', {}, t), h('dd', {}, v || 'Sin dato')))), a.ficticio ? h('p.nota.media', {}, 'Aviso ficticio de demostración.') : null];
+function verAviso(a) {
+  const quien = h('input', { maxLength: 80 });
+  dialogo(a.titulo, h('section.sec', {}, ...fichaAviso(a), h('div.fila', {}, a.aprueba ? h('button.b.p', { type: 'button', onclick: () => print() }, 'Imprimir o guardar PDF') : h('button.b', { type: 'button', onclick: () => editarAviso(a) }, 'Editar'),
+    a.p ? h('button.b', { type: 'button', onclick: () => { $('#dlg').close(); ir(a.p); } }, 'Ver en el mapa') : null, h('button.b.x', { type: 'button', onclick: () => { if (confirm('¿Borrar este aviso? No se puede deshacer.')) { E.avisos = E.avisos.filter(x => x.id !== a.id); $('#dlg').close(); salvar(); pintar(); } } }, 'Borrar'))),
+  a.aprueba ? null : h('form.sec', { onsubmit: ev => { ev.preventDefault(); const m = problemaAprobar(a, quien.value); if (m) return aviso(m); a.aprueba = { nombre: quien.value.trim(), t: Date.now() }; salvar(); pintar(); verAviso(a); } },
+    h('label', {}, 'Quién aprueba', quien), h('p.nota', {}, 'Un aviso aprobado ya no se edita. El nombre es una declaración: este MVP no comprueba la identidad.'), h('div.fila', {}, h('button.b.p', {}, 'Aprobar'))));
+}
+function verSemana() {
+  const s = sitio(), r = semana(s, E.avisos, E.rondas), f = C().hallazgos || [], d = t => new Date(t).toLocaleDateString('es-CL');
+  dialogo('Informe semanal', h('section.sec', {}, h('p', {}, `${s.nombre}, del ${d(r.desde)} al ${d(r.hasta)}`), r.ficticio ? h('p.nota.media', {}, 'Incluye registros ficticios o simulados.') : null,
+    h('dl.cifras', {}, ...[['Avisos aprobados', r.aprobados.length], ['Rondas terminadas', `${r.terminadas} de ${r.rondas}`], ['Rondas con dron', r.conDron], ['Novedades', r.novedades], ['Ítems sin cumplir', r.faltas], ['Perímetro visible', n0(C().cob.pctBorde) + ' %']].map(([t, v]) => h('div', {}, h('dt', {}, t), h('dd', {}, String(v))))),
+    r.borradores ? h('p.nota', {}, `${r.borradores} aviso(s) en borrador quedan fuera de este informe.`) : null, h('div.fila', {}, h('button.b.p', { type: 'button', onclick: () => print() }, 'Imprimir o guardar PDF'))),
+  ...(r.aprobados.length ? r.aprobados.map(a => h('section.sec', {}, h('h3', {}, a.titulo), ...fichaAviso(a))) : [h('p.nota', {}, 'No hubo avisos aprobados esta semana.')]),
+  h('section.sec', {}, h('h3', {}, 'Posibles fallas vigentes'), lista(f.filter(x => x.nivel !== 'bajo').map(x => h('li', {}, h('p', {}, x.titulo), h('p.nota', {}, x.detalle))), 'Ninguna de nivel alto o medio.')));
+}
 function marcarVivos() {
   g.vivo.clearLayers();
   for (const [id, v] of vivos) { const r = E.rondas.find(x => x.id === id), p = r?.traza.at(-1); if (!p || r.fin) continue; const vieja = Date.now() - v.t > 60000;
@@ -332,17 +370,18 @@ function cuadroCamara(c) {
 }
 
 // ---------- respaldo ----------
-function exportar() { const u = URL.createObjectURL(new Blob([JSON.stringify({ vigia: 1, sitios: E.sitios, rondas: E.rondas })], { type: 'application/json' })); h('a', { href: u, download: `vigia-respaldo-${new Date().toISOString().slice(0, 10)}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+function exportar() { const u = URL.createObjectURL(new Blob([JSON.stringify({ vigia: 1, sitios: E.sitios, rondas: E.rondas, avisos: E.avisos })], { type: 'application/json' })); h('a', { href: u, download: `vigia-respaldo-${new Date().toISOString().slice(0, 10)}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
 async function importar(ev) {
   try {
-    const d = JSON.parse(await ev.target.files[0].text()); if (d.vigia !== 1) throw 0; let s = 0, r = 0;
+    const d = JSON.parse(await ev.target.files[0].text()); if (d.vigia !== 1) throw 0; let s = 0, r = 0, v = 0;
     for (const x of d.sitios || []) {
       const pol = x.poligono?.map(punto).map(p => p && [p[0], p[1]]); if (!/^[a-z0-9]{6,40}$/.test(x.id) || !(pol?.length > 2) || pol.includes(null) || E.sitios.some(y => y.id === x.id)) continue;
       const N = (v, a, b, def) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : def;
       E.sitios.push({ id: x.id, nombre: String(x.nombre).slice(0, 120), poligono: pol, camaras: (x.camaras || []).filter(c => punto(c.p)).map(c => ({ id: uid(), nombre: String(c.nombre).slice(0, 80), modelo: CAMARAS[c.modelo] ? c.modelo : 'bala4', tipo: ['fija', '360', 'ptz'].includes(c.tipo) ? c.tipo : 'fija', fov: N(c.fov, 5, 360, 84), az: N(c.az, 0, 359, 0), alcance: N(c.alcance, 5, 500, 50), px: N(c.px, 320, 40000, 1920), p: punto(c.p).slice(0, 2), enlace: ['hls', 'web', 'foto'].includes(c.enlace) ? c.enlace : 'hls', url: c.url && !problemaUrl(c.url, c.enlace) ? c.url : '' })) }); s++;
     }
     for (const x of d.rondas || []) { const y = limpiarRonda(x); if (y && !E.rondas.some(z => z.id === y.id)) { E.rondas.push(y); r++; } }
-    salvar(); activar(E.activo); aviso(`Se agregaron ${s} sitios y ${r} rondas.`);
+    for (const x of d.avisos || []) { const y = limpiarAviso(x); if (y && E.sitios.some(z => z.id === y.sitio) && !E.avisos.some(z => z.id === y.id)) { E.avisos.push(y); v++; } }
+    salvar(); activar(E.activo); aviso(`Se agregaron ${s} sitios, ${r} rondas y ${v} avisos.`);
   } catch { aviso('Ese archivo no es un respaldo de Vigía.'); }
 }
 

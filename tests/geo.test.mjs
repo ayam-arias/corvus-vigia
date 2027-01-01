@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../js/geo.js';
 import { hallazgos } from '../js/hallazgos.js';
-import { limpiarRonda } from '../js/datos.js';
+import { limpiarRonda, demo } from '../js/datos.js';
+import { limpiarAviso, problemaAprobar, semana, origenes } from '../js/avisos.js';
 
 const cuad = (x, y, l) => [[x, y], [x + l, y], [x + l, y + l], [x, y + l]];
 const cam = o => ({ x: 0, y: 0, az: 0, fov: 90, alcance: 50, px: 3840, tipo: 'fija', ...o });
@@ -49,4 +50,15 @@ test('una ronda recibida se limpia antes de guardarla', () => {
   assert.equal(limpiarRonda({ id: '<x>' }), null);
   const r = limpiarRonda({ id: 'abcdef12', guardia: 'A'.repeat(999), inicio: 1, traza: [[1, 2, 3, 4], ['x', 2, 3, 4], [999, 0, 0, 0]], eventos: [{ t: 1, tipo: 'Novedad', p: [91, 0] }], malo: 1 });
   assert.equal(r.guardia.length, 80); assert.equal(r.traza.length, 1); assert.equal(r.eventos[0].p, null); assert.equal(r.malo, undefined);
+});
+test('un aviso lo aprueba otra persona y solo con evidencia y dudas escritas', () => {
+  const a = limpiarAviso({ id: 'aviso001', t: 1, titulo: 'x', evidencia: 'foto', falta: 'causa', redacta: 'José  Pérez', aprueba: { nombre: 'jose perez', t: 2 } });
+  assert.equal(a.aprueba, null); assert.ok(problemaAprobar(a, ' ')); assert.ok(problemaAprobar({ ...a, falta: '' }, 'Ana')); assert.equal(problemaAprobar(a, 'Ana'), null);
+  assert.equal(limpiarAviso({ id: 'aviso001', t: 1, titulo: '  ' }), null);
+});
+test('el informe semanal cuenta solo el sitio y los últimos 7 días', () => {
+  const d = demo(), s = d.sitios[0], ahora = Date.now(), r = semana(s, d.avisos, d.rondas, ahora);
+  assert.deepEqual([r.aprobados.length, r.rondas, r.novedades, r.faltas, r.ficticio], [1, 1, 1, 1, true]);
+  assert.equal(semana(s, d.avisos, d.rondas, ahora + 9 * 864e5).rondas, 0); assert.equal(semana({ id: 'otro', nombre: 'otro' }, d.avisos, d.rondas, ahora).aprobados.length, 0);
+  assert.equal(origenes(s, d.rondas, [])[0].confianza, 'baja');
 });
