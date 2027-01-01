@@ -63,6 +63,46 @@ export async function entorno(c, pol, pl, eds) {
   r.avisos = avisos; return r;
 }
 
+// ---------- condiciones del momento ----------
+// Cada satélite repite su recorrido en un número fijo de días, así que la próxima toma sale de las últimas.
+const CICLO = { 'sentinel-1': ['Radar Sentinel-1', 12], 'sentinel-2': ['Sentinel-2', 10], landsat: ['Landsat', 16] };
+export function proximas(tomas, ahora = Date.now()) {
+  const m = {};
+  for (const { plataforma, orbita, t } of tomas) {
+    const c = Object.entries(CICLO).find(([k]) => plataforma.startsWith(k))?.[1]; if (!c) continue;
+    const paso = c[1] * 864e5, sig = t + Math.max(1, Math.ceil((ahora - t) / paso)) * paso, k = plataforma + orbita;
+    if (!m[k] || t > m[k].ult) m[k] = { nombre: c[0], ult: t, t: sig };
+  }
+  return Object.values(m).sort((a, b) => a.t - b.t);
+}
+// NOAA entrega tramos de 3 horas en hora UTC.
+export function kp(filas, ahora = Date.now()) {
+  const f = filas.map(x => ({ t: Date.parse(x.time_tag + 'Z'), kp: +x.kp })).filter(x => x.t + 3 * 36e5 > ahora && x.t < ahora + 864e5);
+  return f.length ? { ahora: f[0].kp, max: Math.max(...f.map(x => x.kp)) } : null;
+}
+
+export async function condiciones([la, ln]) {
+  const r = { t: Date.now() }, avisos = [], p = [la.toFixed(2), ln.toFixed(2)], dia = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10); // ~1 km: basta para esto y no entrega el punto exacto
+  const tareas = {
+    async clima() {
+      const d = await pedir(`https://api.open-meteo.com/v1/forecast?latitude=${p[0]}&longitude=${p[1]}&current=temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m&hourly=wind_gusts_10m,precipitation_probability&forecast_hours=6&wind_speed_unit=ms&timezone=auto`);
+      r.clima = { temp: d.current.temperature_2m, lluvia: d.current.precipitation, viento: d.current.wind_speed_10m, rafaga: d.current.wind_gusts_10m, max6: Math.max(...d.hourly.wind_gusts_10m), prob6: Math.max(...d.hourly.precipitation_probability) };
+    },
+    async espacio() { r.espacio = kp(await pedir('https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json')); },
+    async sismos() {
+      const d = await pedir(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude=${p[0]}&longitude=${p[1]}&maxradiuskm=300&starttime=${dia(7)}&minmagnitude=4&orderby=time`);
+      r.sismos = d.features.map(f => ({ mag: f.properties.mag, t: f.properties.time, m: distancia([la, ln], [f.geometry.coordinates[1], f.geometry.coordinates[0]]), p: [f.geometry.coordinates[1], f.geometry.coordinates[0]] }));
+    },
+    async satelites() {
+      const d = await pedir(`https://planetarycomputer.microsoft.com/api/stac/v1/search?${new URLSearchParams({ collections: 'sentinel-1-rtc,sentinel-2-l2a,landsat-c2-l2', bbox: [+p[1] - .005, +p[0] - .005, +p[1] + .005, +p[0] + .005].join(), limit: 200, sortby: '-datetime', datetime: `${dia(40)}T00:00:00Z/..` })}`);
+      r.pasadas = proximas(d.features.map(({ properties: q }) => ({ plataforma: q.platform.toLowerCase(), orbita: q['sat:relative_orbit'] ?? q['landsat:wrs_path'], t: Date.parse(q.datetime) })));
+    },
+  };
+  const nombres = { clima: 'clima (Open-Meteo)', espacio: 'clima espacial (NOAA)', sismos: 'sismos (USGS)', satelites: 'pasadas de satélites' };
+  await Promise.all(Object.keys(tareas).map(k => tareas[k]().catch(() => avisos.push(nombres[k]))));
+  r.avisos = avisos; return r;
+}
+
 // Informe con Claude. La clave la escribe cada persona y vive solo en la memoria de la página.
 const SDK = 'https://esm.sh/@anthropic-ai/sdk@1.25.0';
 export async function informeIA(clave, datos, imagenes, alEscribir) {

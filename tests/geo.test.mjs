@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../js/geo.js';
 import { suavizar, analizarRadar } from '../js/satelite.js';
+import { proximas, kp } from '../js/contexto.js';
 import { hallazgos } from '../js/hallazgos.js';
 import { limpiarRonda, demo } from '../js/datos.js';
 import { limpiarAviso, problemaAprobar, semana, origenes } from '../js/avisos.js';
@@ -69,4 +70,12 @@ test('radar: marca un cambio sostenido en una zona y no el resto', () => {
   const r = analizarRadar(gr, [hoy, base, base, base], pl, cuad(-50, -50, 100));
   assert.deepEqual(r.area, [1600, 0, 0, 0]); assert.equal(r.cambios.length, 1); assert.equal(r.cambios[0].m, 0);
   const s = suavizar([1, 1, 1, 1, 1, 1, 1, 1, 0], 3); cerca(s[0], 0, 1e-9); cerca(s[8], 0, 1e-9); // un vacío no baja el promedio
+});
+test('próximas tomas: una por satélite y órbita, siempre en el futuro', () => {
+  const D = 864e5, r = proximas([{ plataforma: 'sentinel-2a', orbita: 96, t: 0 }, { plataforma: 'sentinel-2a', orbita: 96, t: 10 * D }, { plataforma: 'landsat-9', orbita: 233, t: 2 * D }, { plataforma: 'otro', orbita: 1, t: 0 }], 31 * D);
+  assert.deepEqual(r.map(x => [x.nombre, x.t / D]), [['Landsat', 34], ['Sentinel-2', 40]]);
+});
+test('Kp usa el tramo en curso y el máximo de 24 horas', () => {
+  const t = Date.parse('2027-01-01T04:00:00Z'), f = (h, k) => ({ time_tag: `2027-01-01T${h}:00:00`, kp: k });
+  assert.deepEqual(kp([f('00', 9), f('03', 2), f('06', 5), { time_tag: '2027-01-02T06:00:00', kp: 8 }], t), { ahora: 2, max: 5 }); assert.equal(kp([], t), null);
 });

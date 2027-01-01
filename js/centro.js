@@ -1,6 +1,6 @@
 import * as G from './geo.js';
 import * as S2 from './satelite.js';
-import { edificios, entorno, informeIA } from './contexto.js';
+import { edificios, entorno, condiciones, informeIA } from './contexto.js';
 import { hallazgos, metros } from './hallazgos.js';
 import { abrirCentro } from './red.js';
 import { CAMARAS, demo, uid, leer, guardar, limpiarRonda, faltas, punto, problemaUrl } from './datos.js';
@@ -115,6 +115,16 @@ const SEC = {
           dato('Edificios por km²', ctx.edificiosKm2 === undefined ? 'No respondió' : n0(ctx.edificiosKm2), '.t'), dato('Industrias a 1 km', o(ctx.industrias, n0), '.t'), dato('Relaves a 10 km', o(ctx.relaves, n0), '.t'), dato('Subestaciones a 5 km', o(ctx.subestaciones, n0), '.t'), dato('Vía férrea a 500 m', o(ctx.ferrea, v => v ? 'Sí' : 'No'), '.t'), dato('Incendios a 5 km', o(ctx.incendios, n0), '.t')),
         h('p.nota', {}, 'Distancias en línea recta desde el centro del sitio; la vía pública, desde el borde.'), ctx.avisos.length ? h('p.nota.media', {}, 'No respondió: ' + ctx.avisos.join(', ') + '.') : null] : h('p.nota', {}, 'Consulta policía, bomberos, caminos, límite urbano, industrias, relaves, energía e incendios cerca del sitio.'),
         boton(ctx ? 'Volver a analizar' : 'Analizar entorno', async () => { await cargarEdificios(); const k = C(); k.ctx = await entorno(G.centro(s.poligono), k.pol, k.pl, k.eds); calcular(); }, !ctx)),
+      h('section.sec', {}, h('h2', {}, 'Condiciones para volar'),
+        c.cond ? [h('dl.cifras', {},
+          dato('Viento y ráfagas', o(c.cond.clima, v => `${n0(v.viento, 1)} y ${n0(v.rafaga, 1)} m/s`), '.t'), dato('Ráfaga máxima, 6 horas', o(c.cond.clima, v => n0(v.max6, 1) + ' m/s'), '.t'),
+          dato('Temperatura', o(c.cond.clima, v => n0(v.temp) + ' °C'), '.t'), dato('Lluvia', o(c.cond.clima, v => `${n0(v.lluvia, 1)} mm ahora, ${n0(v.prob6)} % en 6 horas`), '.t'),
+          dato('Índice Kp', o(c.cond.espacio, v => v ? `${n0(v.ahora, 1)} ahora, hasta ${n0(v.max, 1)} en 24 horas` : 'Sin dato'), '.t'), dato('Sismos de 4 o más, 7 días', o(c.cond.sismos, v => v.length ? `${v.length} a menos de 300 km. El último, ${n0(v[0].mag, 1)} a ${metros(v[0].m)}` : 'Ninguno a 300 km'), '.t')),
+          c.cond.espacio?.max >= 5 ? h('p.nota.media', {}, 'Con Kp 5 o más hay tormenta geomagnética y el GPS puede perder precisión.') : null,
+          h('h3', {}, 'Próximas tomas de satélite'), c.cond.pasadas ? lista(c.cond.pasadas.slice(0, 5).map(x => h('li', {}, h('p', {}, `${hora(x.t)}, ${x.nombre}`))), 'Sin tomas recientes para estimarlas.') : h('p.nota', {}, 'No respondió.'),
+          h('p.nota', {}, `Consulta del ${hora(c.cond.t)} Compara el viento con el máximo que indica el manual del dron. Las tomas se estiman por el ciclo de cada satélite y pueden fallar; la imagen se publica horas o días después. Esto no reemplaza la autorización de vuelo.`),
+          c.cond.avisos.length ? h('p.nota.media', {}, 'No respondió: ' + c.cond.avisos.join(', ') + '.') : null] : h('p.nota', {}, 'Consulta viento, lluvia, clima espacial, sismos y próximas tomas de satélite.'),
+        boton(c.cond ? 'Actualizar' : 'Consultar condiciones', async () => { C().cond = await condiciones(G.centro(s.poligono)); }, !c.cond)),
       h('section.sec', {}, h('h2', {}, 'Informe con IA'),
         h('p.nota', {}, 'Claude lee la imagen Sentinel y los datos de este panel, y redacta un informe. Requiere una clave de la API de Anthropic, que se cobra por uso. La clave no se guarda: se borra al cerrar la página.'),
         h('label', {}, 'Clave de API', h('input', { type: 'password', autocomplete: 'off', value: claveIA, oninput: e => { claveIA = e.target.value.trim(); } })),
