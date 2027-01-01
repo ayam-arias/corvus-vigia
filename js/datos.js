@@ -1,0 +1,74 @@
+// Estado guardado, limpieza de lo que llega de afuera y datos ficticios de demostración.
+export const EPP = ['Casco', 'Chaleco reflectante', 'Zapatos de seguridad', 'Lentes de seguridad', 'Guantes', 'Linterna', 'Radio o teléfono cargado'];
+export const DRON = ['Hélices sin daño', 'Control remoto cargado', 'Tarjeta de memoria', 'Clima apto para volar', 'Autorización de vuelo vigente'];
+export const BITACORA = ['Bitácora del turno anterior leída', 'Llaves y credenciales recibidas'];
+export const TIPOS = ['Punto de control', 'Novedad', 'Vuelo de dron', 'Cierre de ronda'];
+export const CAMARAS = {
+  bala28: { n: 'Bala 2,8 mm', tipo: 'fija', fov: 105, alcance: 30, px: 2560 },
+  bala4: { n: 'Bala 4 mm', tipo: 'fija', fov: 84, alcance: 50, px: 2560 },
+  bala12: { n: 'Teleobjetivo 12 mm', tipo: 'fija', fov: 28, alcance: 120, px: 2560 },
+  domo360: { n: 'Panorámica 360°', tipo: '360', fov: 360, alcance: 25, px: 7680 },
+  ptz: { n: 'PTZ (giro completo)', tipo: 'ptz', fov: 360, alcance: 150, px: 23040 },
+  termica: { n: 'Térmica 25°', tipo: 'fija', fov: 25, alcance: 60, px: 640 },
+};
+
+export const uid = (n = 12) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => (b % 36).toString(36)).join('');
+export const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
+// Devuelve false si el navegador no pudo guardar, para que la pantalla lo avise.
+export const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+
+const txt = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+const num = v => typeof v === 'number' && Number.isFinite(v);
+export const punto = p => Array.isArray(p) && num(p[0]) && num(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180 ? [p[0], p[1], num(p[2]) ? p[2] : null, num(p[3]) ? p[3] : null] : null;
+
+// Todo lo que llega por la red o por un archivo pasa por aquí: solo campos conocidos, con tipo y largo acotados.
+export function limpiarRonda(r) {
+  if (!r || typeof r !== 'object' || !/^[a-z0-9]{6,40}$/.test(r.id) || !num(r.inicio)) return null;
+  const lista = l => (Array.isArray(l) ? l : []).slice(0, 40).map(c => ({ n: txt(c?.n, 80), ok: c?.ok === true, obs: txt(c?.obs, 300) }));
+  return {
+    id: r.id, guardia: txt(r.guardia, 80), sitio: txt(r.sitio, 120), turno: txt(r.turno, 40), simulada: r.simulada === true, ficticia: r.ficticia === true,
+    inicio: r.inicio, fin: num(r.fin) ? r.fin : null, epp: lista(r.epp), bitacora: lista(r.bitacora),
+    dron: r.dron && typeof r.dron === 'object' ? { equipo: txt(r.dron.equipo, 80), bateria: num(r.dron.bateria) ? Math.min(100, Math.max(0, r.dron.bateria)) : 0, lista: lista(r.dron.lista) } : null,
+    traza: (Array.isArray(r.traza) ? r.traza : []).slice(-20000).map(punto).filter(Boolean),
+    eventos: (Array.isArray(r.eventos) ? r.eventos : []).slice(0, 2000).filter(e => num(e?.t)).map(e => ({ t: e.t, tipo: TIPOS.includes(e.tipo) ? e.tipo : 'Novedad', gravedad: ['baja', 'media', 'alta'].includes(e.gravedad) ? e.gravedad : '', texto: txt(e.texto, 2000), p: punto(e.p) })),
+  };
+}
+export const faltas = r => [...r.epp, ...r.bitacora, ...(r.dron?.lista || [])].filter(c => !c.ok);
+
+// Solo https, sin usuario ni clave en la dirección. Devuelve un texto con el problema, o null.
+export function problemaUrl(u, tipo) {
+  let x; try { x = new URL(u); } catch { return 'La dirección no es válida.'; }
+  if (x.protocol === 'rtsp:' || x.protocol === 'rtmp:') return 'El navegador no abre RTSP ni RTMP. Pásala por MediaMTX o go2rtc y pega aquí la dirección HLS o WebRTC.';
+  if (x.username || x.password) return 'No pongas usuario ni clave en la dirección. Déjalos en el servidor de video.';
+  if (x.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(x.hostname)) return 'Tiene que empezar con https://, porque esta página es segura y el navegador bloquea lo demás.';
+  return tipo === 'hls' && !/\.m3u8/i.test(u) ? 'Una señal HLS termina en .m3u8.' : null;
+}
+
+export const POL_DEMO = [[-33.4658, -70.6628], [-33.4658, -70.6601], [-33.4681, -70.6601], [-33.4681, -70.6628]];
+export function demo() {
+  const cam = (id, nombre, mod, p, az, url) => ({ id, nombre, modelo: mod, ...CAMARAS[mod], p, az, url: url || '', enlace: 'hls' });
+  const t0 = Date.now() - 26 * 36e5, ok = l => l.map(n => ({ n, ok: true, obs: '' }));
+  const pasos = POL_DEMO.concat([POL_DEMO[0]]), traza = [];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 12; j++) traza.push([pasos[i][0] + (pasos[i + 1][0] - pasos[i][0]) * j / 12, pasos[i][1] + (pasos[i + 1][1] - pasos[i][1]) * j / 12, 6, t0 + (i * 12 + j) * 3e4]);
+  const epp = ok(EPP); epp[3] = { n: EPP[3], ok: false, obs: 'Lentes rayados, se pidió reposición.' };
+  return {
+    sitios: [{
+      id: 'demo0001', nombre: 'Sitio de demostración (ficticio)', poligono: POL_DEMO,
+      camaras: [
+        cam('camdemo1', 'Acceso norte', 'bala4', [-33.4658, -70.6613], 180, 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'),
+        cam('camdemo2', 'Esquina suroriente', 'bala12', [-33.4681, -70.6601], 300),
+        cam('camdemo3', 'Centro', 'ptz', [-33.4669, -70.6616], 0),
+        cam('camdemo4', 'Esquina norponiente', 'bala28', [-33.4658, -70.6628], 135),
+      ],
+    }],
+    rondas: [{
+      id: 'rondademo01', guardia: 'Guardia de ejemplo', sitio: 'Sitio de demostración (ficticio)', turno: 'Noche', ficticia: true, simulada: true, inicio: t0, fin: t0 + 24 * 6e4, epp, bitacora: ok(BITACORA),
+      dron: { equipo: 'Dron de ejemplo', bateria: 96, lista: ok(DRON) }, traza,
+      eventos: [
+        { t: t0 + 3e5, tipo: 'Punto de control', gravedad: '', texto: 'Acceso norte cerrado y con sello.', p: traza[10] },
+        { t: t0 + 72e4, tipo: 'Novedad', gravedad: 'media', texto: 'Luminaria apagada en la esquina suroriente.', p: traza[24] },
+        { t: t0 + 9e5, tipo: 'Vuelo de dron', gravedad: '', texto: 'Vuelo de 6 minutos sobre el borde sur, sin novedad.', p: traza[30] },
+      ],
+    }],
+  };
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Corvus Vigía | Centro de mando</title>
+<meta name="description" content="Centro de mando de Corvus Group: cámaras, rondas, drones y análisis satelital en un solo mapa.">
+<meta name="theme-color" content="#161515"><meta name="robots" content="noindex">
+<link rel="icon" href="img/favicon.png"><link rel="stylesheet" href="lib/leaflet.css"><link rel="stylesheet" href="css/vigia.css">
+</head>
+<body class="centro">
+<a class="salto" href="#panel">Ir al panel</a>
+<header>
+  <img src="img/logo.png" alt="Corvus Group" width="107" height="32"><h1>Vigía</h1>
+  <label class="sel"><span class="oculto">Sitio</span><select id="sitio"></select></label>
+  <button id="nuevoSitio" class="b">Nuevo sitio</button>
+  <p id="red" role="status"></p>
+</header>
+<nav id="tabs" role="tablist" aria-label="Secciones"></nav>
+<main id="panel" role="tabpanel" tabindex="-1"></main>
+<div id="mapa" aria-label="Mapa del sitio"></div>
+<p id="guia" role="status" hidden></p>
+<section id="muro" hidden aria-label="Video en vivo"></section>
+<dialog id="dlg"></dialog>
+<div id="aviso" role="alert" hidden></div>
+<script src="lib/leaflet.js"></script><script src="lib/peerjs.min.js"></script>
+<script type="module" src="js/centro.js"></script>
+</body></html>
