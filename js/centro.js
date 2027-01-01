@@ -93,7 +93,7 @@ function activar(id) {
 }
 $('#sitio').onchange = e => { activar(e.target.value); salvar(); };
 
-function dialogo(titulo, ...cont) { const d = $('#dlg'); d.replaceChildren(h('div.fila', { style: 'justify-content:space-between' }, h('h2', {}, titulo), h('button.b.x', { type: 'button', onclick: () => d.close() }, 'Cerrar')), ...cont); if (!d.open) d.showModal(); }
+function dialogo(titulo, ...cont) { const d = $('#dlg'); d.replaceChildren(h('div.fila', { style: 'justify-content:space-between' }, h('h2', {}, titulo), h('button.b.x', { type: 'button', onclick: () => d.close() }, 'Cerrar')), ...cont.filter(Boolean)); if (!d.open) d.showModal(); }
 
 // ---------- secciones ----------
 const SEC = {
