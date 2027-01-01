@@ -226,7 +226,7 @@ function pintar() {
   p.replaceChildren(...SEC[tab]().flat().filter(Boolean)); p.scrollTop = y; p.setAttribute('aria-label', tab);
 }
 async function abrir(k) {
-  const otra = k !== tab; tab = k; pintar(); if (otra) $('#panel').scrollTop = 0; if (otra && k === 'Cerca' && cercaHoy && !lugar) mapa.fitBounds(L.latLng(cercaHoy.c).toBounds(cercaHoy.radio * 2));
+  const otra = k !== tab; tab = k; pintar(); if (otra) $('#panel').scrollTop = 0; if (otra && k === 'Cerca' && cercaHoy && !lugar) mapa.fitBounds(L.latLng(cercaHoy.c).toBounds(cercaHoy.radio * 2), { animate: false });
   $('#muro').hidden = k !== 'Video'; muro(); dibujar();
 }
 let verCatalogo = false;
@@ -243,7 +243,7 @@ const kmTxt = m => m < 1000 ? `${n0(m)} m` : `${n0(m / 1000, 1)} km`;
 async function verCerca(encuadrar) {
   const s = sitio(), c = (lugar?.p || (s && G.centro(s.poligono)))?.map(v => +v.toFixed(4)), turno = ++cercaTurno; if (!c) { cercaHoy = null; return dibujarCerca(); }
   const k = [...c, E.radioCerca].join(), pinta = r => { if (turno !== cercaTurno) return; cercaHoy = r; dibujarCerca(); if (tab === 'Cerca') pintar(); };
-  if (encuadrar) mapa.fitBounds(L.latLng(c).toBounds(E.radioCerca * 2));
+  if (encuadrar) mapa.fitBounds(L.latLng(c).toBounds(E.radioCerca * 2), { animate: false }); // con animación, Leaflet ignora el cambio si otra está en curso
   if (cercaYa.has(k)) return pinta(cercaYa.get(k));
   pinta({ c, radio: E.radioCerca, items: [], fallas: [], parcial: [], listo: false, vacio: true });
   const r = await cerca(c, E.radioCerca, cargarEdificios(), pinta); if (!r.fallas.length) cercaYa.set(k, r); pinta(r);
