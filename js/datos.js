@@ -2,7 +2,10 @@
 export const EPP = ['Casco', 'Chaleco reflectante', 'Zapatos de seguridad', 'Lentes de seguridad', 'Guantes', 'Linterna', 'Radio o teléfono cargado'];
 export const DRON = ['Hélices sin daño', 'Control remoto cargado', 'Tarjeta de memoria', 'Clima apto para volar', 'Autorización de vuelo vigente'];
 export const BITACORA = ['Bitácora del turno anterior leída', 'Llaves y credenciales recibidas'];
-export const TIPOS = ['Punto de control', 'Novedad', 'Vuelo de dron', 'Cierre de ronda'];
+export const TIPOS = ['Punto de control', 'Novedad', 'Incidencia', 'Vuelo de dron', 'Reporte', 'Cierre de ronda'];
+export const esNovedad = e => e.tipo === 'Novedad' || e.tipo === 'Incidencia';
+export const TAREAS = ['Perímetro recorrido', 'Accesos y candados revisados', 'Cierre perimetral revisado', 'Luminarias revisadas', 'Cámaras revisadas a la vista', 'Visitas o vehículos controlados', 'Vuelo de dron'];
+export const HECHA = { completa: 'Sí, completa', parcial: 'Solo una parte', no: 'No' };
 export const CAMARAS = {
   bala28: { n: 'Bala 2,8 mm', tipo: 'fija', fov: 105, alcance: 30, px: 2560 },
   bala4: { n: 'Bala 4 mm', tipo: 'fija', fov: 84, alcance: 50, px: 2560 },
@@ -28,9 +31,11 @@ export function limpiarRonda(r) {
   return {
     id: r.id, guardia: txt(r.guardia, 80), sitio: txt(r.sitio, 120), turno: txt(r.turno, 40), simulada: r.simulada === true, ficticia: r.ficticia === true,
     inicio: r.inicio, fin: num(r.fin) ? r.fin : null, epp: lista(r.epp), bitacora: lista(r.bitacora),
-    dron: r.dron && typeof r.dron === 'object' ? { equipo: txt(r.dron.equipo, 80), bateria: num(r.dron.bateria) ? Math.min(100, Math.max(0, r.dron.bateria)) : 0, lista: lista(r.dron.lista) } : null,
+    dron: r.dron && typeof r.dron === 'object' ? { equipo: txt(r.dron.equipo, 80), bateria: num(r.dron.bateria) ? Math.min(100, Math.max(0, r.dron.bateria)) : null, lista: lista(r.dron.lista) } : null,
+    directo: r.directo === true, // reporte enviado sin iniciar una ronda en la aplicación
+    cierre: r.cierre && typeof r.cierre === 'object' ? { hecha: Object.hasOwn(HECHA, r.cierre.hecha) ? r.cierre.hecha : 'no', motivo: txt(r.cierre.motivo, 300), otra: txt(r.cierre.otra, 300), tareas: lista(r.cierre.tareas) } : null,
     traza: (Array.isArray(r.traza) ? r.traza : []).slice(-20000).map(punto).filter(Boolean),
-    eventos: (Array.isArray(r.eventos) ? r.eventos : []).slice(0, 2000).filter(e => num(e?.t)).map(e => ({ t: e.t, tipo: TIPOS.includes(e.tipo) ? e.tipo : 'Novedad', gravedad: ['baja', 'media', 'alta'].includes(e.gravedad) ? e.gravedad : '', texto: txt(e.texto, 2000), p: punto(e.p) })),
+    eventos: (Array.isArray(r.eventos) ? r.eventos : []).slice(0, 2000).filter(e => num(e?.t)).map(e => ({ t: e.t, tipo: TIPOS.includes(e.tipo) ? e.tipo : 'Novedad', gravedad: ['baja', 'media', 'alta'].includes(e.gravedad) ? e.gravedad : '', texto: txt(e.texto, 2000), p: punto(e.p), manual: e.manual === true })),
   };
 }
 export const faltas = r => [...r.epp, ...r.bitacora, ...(r.dron?.lista || [])].filter(c => !c.ok);

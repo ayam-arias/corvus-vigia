@@ -3,7 +3,7 @@
 Centro de mando de Corvus Group para custodiar un sitio: cámaras con su ángulo de visión, puntos ciegos, imágenes satelitales, capas públicas de Chile, rondas de guardias y video en vivo. Es un MVP estático, sin servidor propio.
 
 - Centro de mando: https://ayam-arias.github.io/corvus-vigia/
-- Ronda del guardia: se abre con el enlace que entrega la pestaña **Rondas**.
+- Aplicación para guardias (`ronda.html`): rondas y reportes. Se abre con el enlace que entrega la pestaña **Rondas** y se puede instalar en el celular.
 
 El sitio, las cámaras y la ronda de ejemplo son ficticios. Este repositorio es público: no subas aquí ubicaciones, cámaras ni respaldos reales.
 
@@ -21,6 +21,7 @@ El sitio, las cámaras y la ronda de ejemplo son ficticios. Este repositorio es 
 | Landsat 8 y 9 | Funciona como capa de fondo, con píxeles de 30 m. |
 | Capas de la IDE de Chile | 3.648 capas de 397 servicios que respondieron el 1 de enero de 2027, de 485 revisados. |
 | Informe con IA | Conectado a la API de Claude. Probado solo con una respuesta simulada: falta probarlo con una clave real. |
+| Reporte del guardia: novedad o incidencia, ronda, tareas, dron y punto en el mapa | Funciona. Abre sin señal y guarda en el celular hasta que el centro de mando esté abierto. No lleva fotos, por el límite de espacio del navegador. |
 | Ronda: EPP, dron, bitácora, novedades, punto exacto y ubicación | Funciona. Probada con recorrido simulado en un mismo computador; falta probarla en terreno con GPS. |
 | Qué hay cerca | Al abrir un sitio o marcar un lugar consulta por API y dibuja salud, policía, bomberos, servicios públicos, educación, transporte, energía, industria y amenazas. Casi todo cubre solo Chile y hay registros de 2014 a 2024. |
 | Cámaras públicas del mundo | Ocho cámaras oficiales de Londres, Hong Kong, Finlandia y Hawái. Son fotos o clips recientes, no video continuo. |

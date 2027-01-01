@@ -4,7 +4,7 @@ import { edificios, entorno, condiciones, informeIA } from './contexto.js';
 import { cerca, lectura, GRUPOS } from './cerca.js';
 import { hallazgos, metros } from './hallazgos.js';
 import { abrirCentro } from './red.js';
-import { CAMARAS, demo, uid, leer, guardar, limpiarRonda, faltas, punto, problemaUrl, PUBLICAS } from './datos.js';
+import { CAMARAS, demo, uid, leer, guardar, limpiarRonda, faltas, punto, problemaUrl, PUBLICAS, esNovedad, HECHA } from './datos.js';
 import { CONFIANZA, limpiarAviso, problemaAprobar, origenes, semana } from './avisos.js';
 import { $, h, aviso, hora, coord, duracion } from './ui.js';
 
@@ -203,13 +203,13 @@ const SEC = {
       catalogo ? [h('label', {}, 'Buscar capa', h('input', { type: 'search', value: filtro, placeholder: 'carabineros, tsunami, relaves…', oninput: e => { filtro = e.target.value; mostrar(); } })), cont] : h('p', {}, 'Cargando catálogo…')),
     ];
   },
-  'Rondas': () => [h('section.sec', {}, h('h2', {}, 'Rondas'), h('p.nota', {}, 'Abre este enlace en el celular del guardia. Mientras esta página siga abierta, recibes su ubicación, su registro y el video del dron.'),
+  'Rondas': () => [h('section.sec', {}, h('h2', {}, 'Aplicación para guardias'), h('p.nota', {}, 'Envía este enlace al celular del guardia. Ahí llena sus reportes y registra la ronda, y puede instalarla como aplicación. Mientras esta página siga abierta, recibes todo; si está cerrada, el celular lo guarda y lo envía cuando ambos estén abiertos.'),
     h('div.fila', {}, h('button.b.p', { type: 'button', onclick: compartir }, 'Copiar enlace'), h('a.b', { href: enlaceMovil(), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Abrir aquí'),
       h('button.b.x', { type: 'button', onclick: () => { if (confirm('El enlace anterior dejará de funcionar y los celulares conectados se desconectan. ¿Seguir?')) { E.sala = uid(20); salvar(); conectar(); pintar(); } } }, 'Cambiar enlace')),
     h('p.nota', {}, 'Quien tenga el enlace puede enviar registros. Compártelo solo con el turno y cámbialo si se filtra.')),
-  h('section.sec', {}, lista([...E.rondas].sort((a, b) => b.inicio - a.inicio).map(r => { const v = vivos.get(r.id), f = faltas(r).length, nov = r.eventos.filter(e => e.tipo === 'Novedad').length, ult = r.traza.at(-1);
-    return h('li', {}, h('h3', {}, h('button.link', { type: 'button', onclick: () => verRonda(r) }, r.guardia || 'Sin nombre'), r.fin ? h('span.nota', {}, 'Terminada') : v ? h('span.nivel.enVivo', {}, 'En ronda') : h('span.nivel.medio', {}, 'Sin conexión')),
-      h('p.nota', {}, `${hora(r.inicio)}, ${r.sitio || 'sin sitio'}${r.ficticia ? '. Registro ficticio' : r.simulada ? '. Recorrido simulado' : ''}`), h('p.nota', {}, `${r.eventos.length} registros, ${nov} novedades${f ? `, ${f} ítem sin cumplir` : ''}${!r.fin && ult ? `. Última posición ${hora(ult[3])}` : ''}`)); }), 'Todavía no hay rondas.'))],
+  h('section.sec', {}, lista([...E.rondas].sort((a, b) => b.inicio - a.inicio).map(r => { const v = vivos.get(r.id), f = faltas(r).length, nov = r.eventos.filter(esNovedad).length, ult = r.traza.at(-1);
+    return h('li', {}, h('h3', {}, h('button.link', { type: 'button', onclick: () => verRonda(r) }, r.guardia || 'Sin nombre'), r.directo ? h('span.nota', {}, 'Reporte') : r.fin ? h('span.nota', {}, 'Terminada') : v ? h('span.nivel.enVivo', {}, 'En ronda') : h('span.nivel.medio', {}, 'Sin conexión')),
+      h('p.nota', {}, `${hora(r.inicio)}, ${r.sitio || 'sin sitio'}${r.ficticia ? '. Registro ficticio' : r.simulada ? '. Recorrido simulado' : ''}`), h('p.nota', {}, `${r.eventos.length} registros, ${nov} novedades o incidencias${f ? `, ${f} ítem sin cumplir` : ''}${!r.fin && ult ? `. Última posición ${hora(ult[3])}` : ''}`)); }), 'Todavía no hay rondas.'))],
   'Video': () => [h('section.sec', {}, h('h2', {}, 'Video en vivo'), h('p.nota', {}, 'El muro reúne lo que transmiten los equipos en terreno, las cámaras del sitio con señal y una muestra de cámaras públicas.'),
     sitio().camaras.some(c => !c.url) ? h('p.nota', {}, `${sitio().camaras.filter(c => !c.url).length} cámara(s) de este sitio están en el plano sin señal. Conéctalas en Cámaras.`) : null,
     h('div.lista', {}, h('label', {}, h('input', { type: 'checkbox', checked: E.publicas, onchange: e => { E.publicas = e.target.checked; salvar(); muro(); } }), h('span', {}, 'Cámaras públicas del mundo', h('small', {}, 'Las publican organismos oficiales y se actualizan cada pocos minutos. No son cámaras de clientes.')))),
@@ -345,15 +345,17 @@ const enlaceMovil = () => new URL('ronda.html#sala=' + E.sala, location.href).hr
 async function compartir() { try { await navigator.clipboard.writeText(enlaceMovil()); aviso('Enlace copiado. Envíalo al celular del guardia.'); } catch { prompt('Copia este enlace:', enlaceMovil()); } }
 function verRonda(r) {
   g.ronda.clearLayers(); const tr = r.traza.map(p => [p[0], p[1]]);
-  if (tr.length) { L.polyline(tr, { color: '#7CC79B', weight: 4 }).addTo(g.ronda); mapa.fitBounds(L.polyline(tr).getBounds(), { padding: [60, 60], maxZoom: 18 }); }
-  r.eventos.filter(e => e.p).forEach(e => L.circleMarker([e.p[0], e.p[1]], { radius: 8, color: '#161515', weight: 2, fillColor: e.tipo === 'Novedad' ? '#E9B44C' : '#D5D4D0', fillOpacity: 1 }).bindPopup(h('div', {}, h('h3', {}, e.tipo), h('p', {}, e.texto), h('p.nota', {}, hora(e.t)))).addTo(g.ronda));
+  if (tr.length) L.polyline(tr, { color: '#7CC79B', weight: 4 }).addTo(g.ronda);
+  const ver = [...tr, ...r.eventos.filter(e => e.p).map(e => [e.p[0], e.p[1]])]; if (ver.length) mapa.fitBounds(ver, { padding: [60, 60], maxZoom: 18 });
+  r.eventos.filter(e => e.p).forEach(e => L.circleMarker([e.p[0], e.p[1]], { radius: 8, color: '#161515', weight: 2, fillColor: e.tipo === 'Incidencia' ? '#F0684C' : e.tipo === 'Novedad' ? '#E9B44C' : '#D5D4D0', fillOpacity: 1 }).bindPopup(h('div', {}, h('h3', {}, e.tipo), h('p', {}, e.texto), h('p.nota', {}, hora(e.t)))).addTo(g.ronda));
   let m = 0; for (let i = 1; i < tr.length; i++) m += G.distancia(tr[i - 1], tr[i]);
   const chk = (t, l) => h('section.sec', {}, h('h3', {}, t), h('ul.lista', {}, ...l.map(c => h('li', {}, h('h3', {}, c.n, h('span.nivel' + (c.ok ? '' : '.medio'), {}, c.ok ? 'Cumple' : 'No cumple')), c.obs ? h('p.nota', {}, c.obs) : null))));
-  dialogo('Informe de ronda', h('section.sec', {}, h('dl.cifras', {}, ...[['Guardia', r.guardia], ['Sitio', r.sitio], ['Turno', r.turno], ['Inicio', hora(r.inicio)], ['Término', r.fin ? hora(r.fin) : 'En curso'], ['Recorrido', `${metros(m)}${r.fin ? ' en ' + duracion(r.fin - r.inicio) : ''}`]].map(([t, v]) => h('div.t', {}, h('dt', {}, t), h('dd', {}, v || 'Sin dato')))),
+  dialogo(r.directo ? 'Reporte de guardia' : 'Informe de ronda', h('section.sec', {}, h('dl.cifras', {}, ...[['Guardia', r.guardia], ['Sitio', r.sitio], ['Turno', r.turno], ...(r.directo ? [['Enviado', hora(r.inicio)]] : [['Inicio', hora(r.inicio)], ['Término', r.fin ? hora(r.fin) : 'En curso'], ['Recorrido', `${metros(m)}${r.fin ? ' en ' + duracion(r.fin - r.inicio) : ''}`]]), ...(r.fin ? [['Novedades o incidencias', String(r.eventos.filter(esNovedad).length || 'No hubo')]] : []), ...(r.cierre ? [['¿Hizo la ronda?', HECHA[r.cierre.hecha] + (r.cierre.motivo ? `. ${r.cierre.motivo}` : '')]] : [])].map(([t, v]) => h('div.t', {}, h('dt', {}, t), h('dd', {}, v || 'Sin dato')))),
     r.ficticia || r.simulada ? h('p.nota.media', {}, r.ficticia ? 'Registro ficticio de demostración.' : 'La ubicación de esta ronda es simulada, no viene del GPS.') : null,
     h('div.fila', {}, h('button.b.p', { type: 'button', onclick: () => print() }, 'Imprimir o guardar PDF'), h('button.b', { type: 'button', onclick: () => $('#dlg').close() }, 'Ver en el mapa'), h('button.b.x', { type: 'button', onclick: () => { if (confirm('¿Borrar este registro del centro de mando? No se puede deshacer.')) { E.rondas = E.rondas.filter(x => x.id !== r.id); g.ronda.clearLayers(); $('#dlg').close(); salvar(); pintar(); } } }, 'Borrar'))),
-  h('section.sec', {}, h('h3', {}, 'Bitácora'), lista([...r.eventos].sort((a, b) => a.t - b.t).map(e => h('li', {}, h('h3', {}, e.tipo, e.gravedad ? h('span.nivel.' + e.gravedad, {}, 'Gravedad ' + e.gravedad) : null), h('p', {}, e.texto), h('p.nota.num', {}, `${hora(e.t)}, ${coord(e.p)}${e.p?.[2] ? `, precisión ${n0(e.p[2])} m` : ''}`))), 'Sin registros.')),
-  chk('Elementos de protección', r.epp), chk('Bitácora y entrega de turno', r.bitacora), r.dron ? chk(`Dron: ${r.dron.equipo || 'sin nombre'}, batería ${r.dron.bateria} %`, r.dron.lista) : h('section.sec', {}, h('p', {}, 'Ronda sin dron.')));
+  h('section.sec', {}, h('h3', {}, 'Bitácora'), lista([...r.eventos].sort((a, b) => a.t - b.t).map(e => h('li', {}, h('h3', {}, e.tipo, e.gravedad ? h('span.nivel.' + e.gravedad, {}, 'Gravedad ' + e.gravedad) : null), h('p', {}, e.texto), h('p.nota.num', {}, `${hora(e.t)}, ${coord(e.p)}${e.manual ? ', marcado en el mapa' : e.p?.[2] ? `, precisión ${n0(e.p[2])} m` : ''}`))), 'Sin registros.')),
+  r.cierre ? h('section.sec', {}, h('h3', {}, 'Tareas realizadas'), lista([...r.cierre.tareas.filter(t => t.ok).map(t => t.n), r.cierre.otra].filter(Boolean).map(t => h('li', {}, t)), 'No marcó ninguna.')) : null,
+  ...(r.directo ? [] : [chk('Elementos de protección', r.epp), chk('Bitácora y entrega de turno', r.bitacora)]), r.dron ? chk(`Dron: ${r.dron.equipo || 'sin nombre'}, batería ${r.dron.bateria === null ? 'sin dato' : r.dron.bateria + ' %'}`, r.dron.lista) : h('section.sec', {}, h('p', {}, 'Sin dron.')));
 }
 // ---------- avisos ----------
 function editarAviso(a = null) {
@@ -380,7 +382,7 @@ function verAviso(a) {
 function verSemana() {
   const s = sitio(), r = semana(s, E.avisos, E.rondas), f = C().hallazgos || [], d = t => new Date(t).toLocaleDateString('es-CL');
   dialogo('Informe semanal', h('section.sec', {}, h('p', {}, `${s.nombre}, del ${d(r.desde)} al ${d(r.hasta)}`), r.ficticio ? h('p.nota.media', {}, 'Incluye registros ficticios o simulados.') : null,
-    h('dl.cifras', {}, ...[['Avisos aprobados', r.aprobados.length], ['Rondas terminadas', `${r.terminadas} de ${r.rondas}`], ['Rondas con dron', r.conDron], ['Novedades', r.novedades], ['Ítems sin cumplir', r.faltas], ['Perímetro visible', n0(C().cob.pctBorde) + ' %']].map(([t, v]) => h('div', {}, h('dt', {}, t), h('dd', {}, String(v))))),
+    h('dl.cifras', {}, ...[['Avisos aprobados', r.aprobados.length], ['Rondas terminadas', `${r.terminadas} de ${r.rondas}`], ['Reportes directos', r.directos], ['Usaron dron', r.conDron], ['Novedades o incidencias', r.novedades], ['Ítems sin cumplir', r.faltas], ['Perímetro visible', n0(C().cob.pctBorde) + ' %']].map(([t, v]) => h('div', {}, h('dt', {}, t), h('dd', {}, String(v))))),
     r.borradores ? h('p.nota', {}, `${r.borradores} aviso(s) en borrador quedan fuera de este informe.`) : null, h('div.fila', {}, h('button.b.p', { type: 'button', onclick: () => print() }, 'Imprimir o guardar PDF'))),
   ...(r.aprobados.length ? r.aprobados.map(a => h('section.sec', {}, h('h3', {}, a.titulo), ...fichaAviso(a))) : [h('p.nota', {}, 'No hubo avisos aprobados esta semana.')]),
   h('section.sec', {}, h('h3', {}, 'Posibles fallas vigentes'), lista(f.filter(x => x.nivel !== 'bajo').map(x => h('li', {}, h('p', {}, x.titulo), h('p.nota', {}, x.detalle))), 'Ninguna de nivel alto o medio.')));
@@ -400,7 +402,7 @@ function recibir(d, c) {
     if (i < 0) E.rondas.push(r); else E.rondas[i] = r;
     if (r.fin) vivos.delete(r.id); else vivos.set(r.id, { t: Date.now(), c });
     const ok = guardar(CLAVE, E); if (ok) c.send({ t: 'ok', id: r.id, n: r.eventos.length, fin: !!r.fin }); else salvar();
-    const nueva = r.eventos.at(-1); if (r.eventos.length > (antes?.eventos.length || 0) && nueva.tipo === 'Novedad') aviso(`Novedad ${nueva.gravedad} de ${r.guardia}: ${nueva.texto.slice(0, 120)}`);
+    const nueva = r.eventos.at(-1); if (r.eventos.length > (antes?.eventos.length || 0) && esNovedad(nueva)) aviso(`${nueva.tipo} ${nueva.gravedad} de ${r.guardia}: ${nueva.texto.slice(0, 120)}`);
   } else if (d?.t === 'pos') {
     const r = E.rondas.find(x => x.id === d.id), p = punto(d.p); if (!r || r.fin || !p) return; r.traza.push(p); vivos.set(r.id, { t: Date.now(), c });
     clearTimeout(porSalvar); porSalvar = setTimeout(salvar, 2000);

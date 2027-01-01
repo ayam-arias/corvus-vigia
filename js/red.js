@@ -11,7 +11,7 @@ export function abrirCentro(sala, { estado, mensaje, video, conexion }) {
     peer.on('open', () => estado('listo'));
     peer.on('connection', c => {
       c.on('open', () => conexion(c));
-      c.on('data', d => mensaje(d, c));
+      c.on('data', d => d?.t === 'pulso' ? c.send(d) : mensaje(d, c));
     });
     peer.on('call', k => { k.answer(); k.on('stream', s => video(k, s)); k.on('close', () => video(k, null)); k.on('error', () => video(k, null)); });
     peer.on('disconnected', () => { if (!doble) estado('reconectando'); otra(); });
@@ -23,15 +23,16 @@ export function abrirCentro(sala, { estado, mensaje, video, conexion }) {
 }
 
 export function abrirMovil(sala, { estado, mensaje }) {
-  let peer, con, espera;
+  let peer, con, espera, latido, visto = 0; // visto: última respuesta al pulso; 0 si este centro todavía no responde pulsos
   const otra = () => { clearTimeout(espera); espera = setTimeout(iniciar, 5000); };
   const iniciar = () => {
-    peer?.destroy(); estado(false);
+    clearInterval(latido); visto = 0; peer?.destroy(); estado(false);
     const este = peer = new Peer();
     este.on('open', () => {
       con = este.connect(ID(sala), { reliable: true });
-      con.on('open', () => estado(true));
-      con.on('data', mensaje);
+      // WebRTC puede tardar minutos en notar que el centro se cerró; sin el pulso, un reporte enviado en ese rato se perdería de vista
+      con.on('open', () => { estado(true); latido = setInterval(() => { if (visto && Date.now() - visto > 15000) return iniciar(); con.send({ t: 'pulso' }); }, 5000); });
+      con.on('data', d => { if (d?.t === 'pulso') visto = Date.now(); else mensaje(d); });
       con.on('close', () => { if (este === peer) { estado(false); otra(); } });
     });
     este.on('error', () => { if (este === peer) { estado(false); otra(); } });

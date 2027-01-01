@@ -92,3 +92,8 @@ test('lo cercano: distancia a líneas y áreas, y lectura sin afirmar de más', 
   assert.ok(!t.some(x => x.startsWith('Bomberos'))); // la fuente falló: no se afirma nada
   assert.ok(t.some(x => x.includes('tsunami')));
 });
+
+test('reporte directo: se limpia y no cuenta como ronda', () => {
+  const t = Date.now(), r = limpiarRonda({ id: 'abcdef1', inicio: t, fin: t, directo: true, epp: [], dron: { equipo: 'X', bateria: null }, cierre: { hecha: '__proto__', motivo: 'm', tareas: [{ n: 'Perímetro', ok: true }] }, eventos: [{ t, tipo: 'Incidencia', gravedad: 'alta', texto: 'x', p: [-33, -70, null, t], manual: true }] });
+  assert.equal(r.directo, true); assert.equal(r.dron.bateria, null); assert.equal(r.cierre.hecha, 'no'); assert.equal(r.eventos[0].tipo, 'Incidencia'); assert.equal(r.eventos[0].manual, true);
+});

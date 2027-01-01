@@ -1,0 +1,17 @@
+{
+  "name": "Corvus Vigía Guardias",
+  "short_name": "Vigía Guardias",
+  "description": "Reportes y rondas para el personal de seguridad de Corvus Group.",
+  "lang": "es-CL",
+  "id": "ronda.html",
+  "start_url": "ronda.html",
+  "scope": "ronda.html",
+  "display": "standalone",
+  "background_color": "#161515",
+  "theme_color": "#161515",
+  "icons": [
+    { "src": "img/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
