@@ -22,6 +22,7 @@ El sitio, las cámaras y la ronda de ejemplo son ficticios. Este repositorio es 
 | Capas de la IDE de Chile | 3.648 capas de 397 servicios que respondieron el 1 de enero de 2027, de 485 revisados. |
 | Informe con IA | Conectado a la API de Claude. Probado solo con una respuesta simulada: falta probarlo con una clave real. |
 | Ronda: EPP, dron, bitácora, novedades, punto exacto y ubicación | Funciona. Probada con recorrido simulado en un mismo computador; falta probarla en terreno con GPS. |
+| Cámaras públicas del mundo | Ocho cámaras oficiales de Londres, Hong Kong, Finlandia y Hawái. Son fotos o clips recientes, no video continuo. |
 | Video en vivo | Funciona con una fuente simulada y una señal HLS de prueba. Falta probarlo con un dron y una cámara reales. |
 
 ## Límites del MVP
@@ -71,6 +72,7 @@ No hay compilación. Las bibliotecas están en `lib/`: Leaflet 1.9.4 (BSD-2), Pe
 
 - Contiene datos Copernicus Sentinel modificados, servidos por Earth Search (Element 84).
 - Radar Sentinel-1 corregido por relieve (RTC), servido por Microsoft Planetary Computer.
+- Cámaras públicas: Transport for London (Powered by TfL Open Data), Transport Department de Hong Kong (data.gov.hk), Fintraffic / digitraffic.fi (CC BY 4.0) y USGS.
 - Landsat: USGS, servido por Microsoft Planetary Computer.
 - Clima: Open-Meteo (CC BY 4.0; su servicio gratuito es para uso no comercial). Clima espacial: NOAA SWPC. Sismos: USGS.
 - © colaboradores de OpenStreetMap, licencia ODbL.

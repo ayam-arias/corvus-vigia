@@ -3,13 +3,14 @@ import * as S2 from './satelite.js';
 import { edificios, entorno, condiciones, informeIA } from './contexto.js';
 import { hallazgos, metros } from './hallazgos.js';
 import { abrirCentro } from './red.js';
-import { CAMARAS, demo, uid, leer, guardar, limpiarRonda, faltas, punto, problemaUrl } from './datos.js';
+import { CAMARAS, demo, uid, leer, guardar, limpiarRonda, faltas, punto, problemaUrl, PUBLICAS } from './datos.js';
 import { CONFIANZA, limpiarAviso, problemaAprobar, origenes, semana } from './avisos.js';
 import { $, h, aviso, hora, coord, duracion } from './ui.js';
 
 const CLAVE = 'vigia.centro.v1', n0 = (v, d = 0) => v.toLocaleString('es-CL', { maximumFractionDigits: d });
 const E = leer(CLAVE, null) || { ...demo(), sala: uid(20) };
-E.avisos ??= [];
+E.avisos ??= []; E.publicas ??= true;
+for (const c of E.sitios.flatMap(s => s.camaras)) if (c.url?.includes('test-streams.mux.dev')) c.url = ''; // la demostración anterior traía un video de prueba
 E.activo = E.sitios.some(s => s.id === E.activo) ? E.activo : E.sitios[0]?.id;
 const salvar = () => { if (!guardar(CLAVE, E)) aviso('El navegador se quedó sin espacio. Exporta un respaldo y borra rondas antiguas.'); };
 const sitio = () => E.sitios.find(s => s.id === E.activo);
@@ -205,7 +206,9 @@ const SEC = {
   h('section.sec', {}, lista([...E.rondas].sort((a, b) => b.inicio - a.inicio).map(r => { const v = vivos.get(r.id), f = faltas(r).length, nov = r.eventos.filter(e => e.tipo === 'Novedad').length, ult = r.traza.at(-1);
     return h('li', {}, h('h3', {}, h('button.link', { type: 'button', onclick: () => verRonda(r) }, r.guardia || 'Sin nombre'), r.fin ? h('span.nota', {}, 'Terminada') : v ? h('span.nivel.enVivo', {}, 'En ronda') : h('span.nivel.medio', {}, 'Sin conexión')),
       h('p.nota', {}, `${hora(r.inicio)}, ${r.sitio || 'sin sitio'}${r.ficticia ? '. Registro ficticio' : r.simulada ? '. Recorrido simulado' : ''}`), h('p.nota', {}, `${r.eventos.length} registros, ${nov} novedades${f ? `, ${f} ítem sin cumplir` : ''}${!r.fin && ult ? `. Última posición ${hora(ult[3])}` : ''}`)); }), 'Todavía no hay rondas.'))],
-  'Video': () => [h('section.sec', {}, h('h2', {}, 'Video en vivo'), h('p.nota', {}, 'El muro reúne las cámaras con señal y lo que transmiten los equipos en terreno.'),
+  'Video': () => [h('section.sec', {}, h('h2', {}, 'Video en vivo'), h('p.nota', {}, 'El muro reúne lo que transmiten los equipos en terreno, las cámaras del sitio con señal y una muestra de cámaras públicas.'),
+    sitio().camaras.some(c => !c.url) ? h('p.nota', {}, `${sitio().camaras.filter(c => !c.url).length} cámara(s) de este sitio están en el plano sin señal. Conéctalas en Cámaras.`) : null,
+    h('div.lista', {}, h('label', {}, h('input', { type: 'checkbox', checked: E.publicas, onchange: e => { E.publicas = e.target.checked; salvar(); muro(); } }), h('span', {}, 'Cámaras públicas del mundo', h('small', {}, 'Las publican organismos oficiales y se actualizan cada pocos minutos. No son cámaras de clientes.')))),
     h('h3', {}, 'Transmitir un dron'), h('ol.lista', {}, h('li', {}, h('p', {}, 'Abre el enlace de ronda en el equipo que muestra la imagen del dron.')), h('li', {}, h('p', {}, 'Elige Transmitir video: usa la cámara, una capturadora HDMI o la pantalla del computador.')), h('li', {}, h('p', {}, 'La imagen aparece en este muro.'))),
     h('div.fila', {}, h('button.b.p', { type: 'button', onclick: compartir }, 'Copiar enlace')),
     h('p.nota', {}, 'Si el control del dron transmite por RTMP (como DJI Fly), envíalo a un servidor MediaMTX y pega la dirección HLS en una cámara.'))],
@@ -369,19 +372,24 @@ const nombreVideo = k => String(k.metadata?.nombre || 'equipo en terreno').slice
 const abiertos = new Map(); // se reutilizan los cuadros para no cortar el video al repintar
 async function muro() {
   const m = $('#muro'); if (m.hidden) { for (const q of abiertos.values()) q.apagar?.(); abiertos.clear(); m.replaceChildren(); return; }
-  const quiero = new Map(); for (const [k, s] of videos) quiero.set(k, () => cuadroVivo(k, s)); for (const c of sitio()?.camaras || []) quiero.set(c.id + c.url + c.enlace + c.nombre, () => cuadroCamara(c));
-  for (const [k, q] of abiertos) if (!quiero.has(k)) { q.apagar?.(); q.el.remove(); abiertos.delete(k); }
+  const quiero = new Map(); for (const [k, s] of videos) quiero.set(k, () => cuadroVivo(k, s)); for (const c of (sitio()?.camaras || []).filter(c => c.url)) quiero.set(c.id + c.url + c.enlace + c.nombre, () => cuadroCamara(c)); if (E.publicas) for (const c of PUBLICAS) quiero.set(c.url, () => cuadroPublica(c));
+  m.querySelector(':scope>p')?.remove(); for (const [k, q] of abiertos) if (!quiero.has(k)) { q.apagar?.(); q.el.remove(); abiertos.delete(k); }
   for (const [k, f] of quiero) if (!abiertos.has(k)) { const q = f(); abiertos.set(k, q); m.append(q.el); }
-  if (!quiero.size) m.replaceChildren(h('p', {}, 'Todavía no hay cámaras ni transmisiones.'));
+  if (!quiero.size) m.replaceChildren(h('p', {}, 'Todavía no hay cámaras con señal ni transmisiones.'));
 }
 function cuadroVivo(k, s) { const v = h('video', { autoplay: true, muted: true, playsInline: true, controls: true }); v.srcObject = s; return { el: h('figure.video', { style: 'margin:0' }, v, h('p', {}, nombreVideo(k), h('span.enVivo', {}, 'En vivo'))), apagar: () => { v.srcObject = null; } }; }
+function cuadroPublica(c) {
+  const clip = c.url.endsWith('.mp4'), mal = () => { v.hidden = true; nada.hidden = false; }, bien = () => { v.hidden = false; nada.hidden = true; }, nada = h('div.nada', { hidden: true }, h('p', {}, 'Esta cámara no responde por ahora.'));
+  const v = clip ? h('video', { autoplay: true, muted: true, loop: true, playsInline: true, onerror: mal, onloadeddata: bien }) : h('img', { alt: 'Imagen pública de ' + c.nombre, onerror: mal, onload: bien });
+  const nueva = () => { v.src = `${c.url}?_=${Math.floor(Date.now() / 6e4)}`; }; nueva(); const t = setInterval(nueva, clip ? 3e5 : 6e4);
+  return { el: h('figure.video', { style: 'margin:0' }, v, nada, h('p', {}, h('span', {}, c.nombre, h('a.fuente', { href: c.web, target: '_blank', rel: 'noopener' }, c.fuente)), h('span.nota', {}, clip ? 'Pública, clip reciente' : 'Pública, foto reciente'))), apagar: () => clearInterval(t) };
+}
 function cuadroCamara(c) {
   const est = h('span.nota', {}, 'Sin señal'), q = { el: null }; let v;
-  if (!c.url) v = h('div.nada', {}, h('p', {}, 'Cámara ubicada en el plano, sin señal conectada.'));
-  else if (c.enlace === 'web') { v = h('iframe', { src: c.url, title: c.nombre, allow: 'autoplay; fullscreen', sandbox: 'allow-scripts allow-same-origin', referrerpolicy: 'no-referrer' }); est.textContent = 'Página externa'; }
+  if (c.enlace === 'web') { v = h('iframe', { src: c.url, title: c.nombre, allow: 'autoplay; fullscreen', sandbox: 'allow-scripts allow-same-origin', referrerpolicy: 'no-referrer' }); est.textContent = 'Página externa'; }
   else if (c.enlace === 'foto') { const nueva = () => { const u = new URL(c.url); u.searchParams.set('_', Date.now()); v.src = u.href; }; v = h('img', { alt: 'Última imagen de ' + c.nombre, onload: () => { est.textContent = 'Actualizada ' + new Date().toLocaleTimeString('es-CL'); }, onerror: () => { est.textContent = 'No responde'; } }); nueva(); const t = setInterval(nueva, 3000); q.apagar = () => clearInterval(t); }
   else {
-    v = h('video', { autoplay: true, muted: true, playsInline: true, controls: true, onplaying: () => { est.textContent = c.url.includes('test-streams.mux.dev') ? 'Señal de prueba' : 'Reproduciendo'; } }); est.textContent = 'Conectando';
+    v = h('video', { autoplay: true, muted: true, playsInline: true, controls: true, onplaying: () => { est.textContent = 'Reproduciendo'; } }); est.textContent = 'Conectando';
     let hls, fin = false; q.apagar = () => { fin = true; hls?.destroy(); };
     (async () => {
       if (!window.Hls) await new Promise((ok, mal) => document.head.append(h('script', { src: 'lib/hls.light.min.js', onload: ok, onerror: mal })));

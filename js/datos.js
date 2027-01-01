@@ -44,6 +44,19 @@ export function problemaUrl(u, tipo) {
   return tipo === 'hls' && !/\.m3u8/i.test(u) ? 'Una señal HLS termina en .m3u8.' : null;
 }
 
+// Cámaras que sus dueños publican para reutilizar. Son una muestra: no pertenecen a ningún sitio custodiado.
+const TFL = ['Transport for London', 'https://tfl.gov.uk/info-for/open-data-users/'], HK = ['Transport Department, Hong Kong', 'https://data.gov.hk/en-data/dataset/hk-td-tis_2-traffic-snapshot-images'], USGS = ['USGS', 'https://www.usgs.gov/volcanoes/kilauea/webcams'], FIN = ['Fintraffic, CC BY 4.0', 'https://www.digitraffic.fi/en/road-traffic/'];
+export const PUBLICAS = [
+  ['Trafalgar Square, Londres', TFL, 'https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/00001.06502.mp4'],
+  ['Cráter del volcán Kilauea, Hawái', USGS, 'https://volcanoes.usgs.gov/cams/V1cam/images/M.jpg'],
+  ['Cross-Harbour Tunnel, Hong Kong', HK, 'https://tdcctv.data.one.gov.hk/K107F.JPG'],
+  ['Piccadilly Circus, Londres', TFL, 'https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/00001.07450.mp4'],
+  ['Autopista 51, Helsinki', FIN, 'https://weathercam.digitraffic.fi/C0167400.jpg'],
+  ['Caldera del volcán Kilauea, Hawái', USGS, 'https://volcanoes.usgs.gov/cams/KWcam/images/M.jpg'],
+  ['Wan Chai, Hong Kong', HK, 'https://tdcctv.data.one.gov.hk/H210F.JPG'],
+  ['Autopista 4, Oulu', FIN, 'https://weathercam.digitraffic.fi/C1250301.jpg'],
+].map(([nombre, [fuente, web], url]) => ({ nombre, fuente, web, url }));
+
 export const POL_DEMO = [[-33.4658, -70.6628], [-33.4658, -70.6601], [-33.4681, -70.6601], [-33.4681, -70.6628]];
 export function demo() {
   const cam = (id, nombre, mod, p, az, url) => ({ id, nombre, modelo: mod, ...CAMARAS[mod], p, az, url: url || '', enlace: 'hls' });
@@ -55,7 +68,7 @@ export function demo() {
     sitios: [{
       id: 'demo0001', nombre: 'Sitio de demostración (ficticio)', poligono: POL_DEMO,
       camaras: [
-        cam('camdemo1', 'Acceso norte', 'bala4', [-33.4658, -70.6613], 180, 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'),
+        cam('camdemo1', 'Acceso norte', 'bala4', [-33.4658, -70.6613], 180),
         cam('camdemo2', 'Esquina suroriente', 'bala12', [-33.4681, -70.6601], 300),
         cam('camdemo3', 'Centro', 'ptz', [-33.4669, -70.6616], 0),
         cam('camdemo4', 'Esquina norponiente', 'bala28', [-33.4658, -70.6628], 135),

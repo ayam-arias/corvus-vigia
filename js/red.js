@@ -4,9 +4,9 @@
 const ID = s => 'corvus-vigia-' + s;
 
 export function abrirCentro(sala, { estado, mensaje, video, conexion }) {
-  let peer, fin = false, espera;
+  let peer, fin = false, espera, doble;
   const iniciar = () => {
-    if (fin) return;
+    if (fin) return; doble = false;
     peer = new Peer(ID(sala));
     peer.on('open', () => estado('listo'));
     peer.on('connection', c => {
@@ -14,8 +14,8 @@ export function abrirCentro(sala, { estado, mensaje, video, conexion }) {
       c.on('data', d => mensaje(d, c));
     });
     peer.on('call', k => { k.answer(); k.on('stream', s => video(k, s)); k.on('close', () => video(k, null)); k.on('error', () => video(k, null)); });
-    peer.on('disconnected', () => { estado('reconectando'); otra(); });
-    peer.on('error', e => { if (e.type === 'unavailable-id') estado('duplicado'); else if (e.type !== 'peer-unavailable') estado('reconectando'); otra(); });
+    peer.on('disconnected', () => { if (!doble) estado('reconectando'); otra(); });
+    peer.on('error', e => { if (e.type === 'unavailable-id') { doble = true; estado('duplicado'); } else if (e.type !== 'peer-unavailable') estado('reconectando'); otra(); });
   };
   const otra = () => { clearTimeout(espera); espera = setTimeout(() => { if (fin || peer.open) return; peer.destroy(); iniciar(); }, 5000); };
   iniciar();
